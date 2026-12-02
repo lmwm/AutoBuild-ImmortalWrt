@@ -61,6 +61,8 @@ enable:
   - kmod-usb-net-cdc-eem
   - kmod-usb2
   - kmod-usb-net-rndis
+  # cdc_acm：CPE 用 DUN 组合(90E7)暴露 AT 串口时，路由器侧需它才能出现 /dev/ttyACM（2026-12-03 加）
+  - kmod-usb-acm
   - kmod-vrf
   - kmod-bonding
   - kmod-ipt-fullconenat
