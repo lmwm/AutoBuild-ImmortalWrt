@@ -97,6 +97,41 @@ add_or_keep luci-app-argon-config \
 add_or_keep luci-app-openclash \
     https://github.com/vernesong/OpenClash.git OpenClash
 
+# OpenClash 内核：每次构建都拉取 core 分支 master 目录下的最新 Meta 内核（arm64），
+# 放入包内 root/etc/openclash/core/clash_meta，随固件安装，首次启动无需联网下载。
+# clash_meta 是 OpenClash 固定查找路径（见 openclash_core.sh）；下载/解压失败即中止构建。
+install_openclash_core() {
+    local pkg_dir="$OPENWRT_DIR/package/app/OpenClash/luci-app-openclash"
+    local core_dir="$pkg_dir/root/etc/openclash/core"
+    local core_url="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz"
+    local tar_file="$EXT_TMP_DIR/clash-linux-arm64.tar.gz"
+    local extract_dir="$EXT_TMP_DIR/openclash-core"
+    local i ok=0
+
+    [ -d "$pkg_dir" ] || { echo "[ERROR] 未找到 OpenClash 包目录: $pkg_dir"; exit 1; }
+    mkdir -p "$core_dir"
+    rm -rf "$extract_dir"
+    mkdir -p "$extract_dir"
+
+    for i in 1 2 3; do
+        if curl -fsSL --retry 3 --connect-timeout 20 -o "$tar_file" "$core_url"; then
+            ok=1
+            break
+        fi
+        echo "[WARN] OpenClash 内核下载失败（第 $i/3 次）: $core_url"
+        sleep 5
+    done
+    [ "$ok" -eq 1 ] || { echo "[ERROR] 无法下载 OpenClash 内核: $core_url"; exit 1; }
+
+    tar -xzf "$tar_file" -C "$extract_dir"
+    [ -f "$extract_dir/clash" ] || { echo "[ERROR] 内核压缩包内未找到 clash 可执行文件"; exit 1; }
+    install -m 0755 "$extract_dir/clash" "$core_dir/clash_meta"
+    rm -rf "$tar_file" "$extract_dir"
+    echo "[OK] OpenClash 内核已内置: $core_dir/clash_meta ($(du -h "$core_dir/clash_meta" | cut -f1))"
+}
+
+install_openclash_core
+
 add_or_keep luci-app-harbor-file \
     https://github.com/destan19/luci-app-harbor-file.git luci-app-harbor-file
 
