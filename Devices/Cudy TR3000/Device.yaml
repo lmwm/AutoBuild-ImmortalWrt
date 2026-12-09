@@ -46,9 +46,11 @@ enable:
   - openssh-sftp-server
   - usbutils
 
-  # MBIM 拨号（路由器直接拨号用；需 CPE 侧切到 MBIM 组合）
+  # MBIM / QMI 拨号（路由器直接拨号用；需 CPE 侧切到对应 USB 组合）
   - umbim
   - luci-proto-mbim
+  - uqmi
+  - luci-proto-qmi
 
   # 内核模块
   - kmod-mtd-rw
