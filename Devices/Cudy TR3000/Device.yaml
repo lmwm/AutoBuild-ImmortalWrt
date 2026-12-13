@@ -29,7 +29,7 @@ enable:
   - luci-i18n-firewall-zh-cn
   - luci-i18n-package-manager-zh-cn
 
-  # LuCI 主题
+  # LuCI 主题：系统只保留 argon 一个
   - luci-theme-argon
 
   # LuCI 应用
@@ -82,6 +82,14 @@ disable:
   - luci-app-passwall
   - luci-app-rclone
   - luci-app-wol
+
+  # LuCI 主题精简：只保留 argon（Build.sh「1.5) 系统精简」已把 luci-light 集合
+  # 对 luci-theme-bootstrap 的依赖换成 argon；这里再显式禁用，避免上游默认值回潮。
+  - luci-theme-bootstrap
+  - luci-theme-material
+  - luci-theme-openwrt
+  - luci-theme-openwrt-2020
+  - luci-theme-footstrap
 
 # 禁用的子组件
 disable_components:

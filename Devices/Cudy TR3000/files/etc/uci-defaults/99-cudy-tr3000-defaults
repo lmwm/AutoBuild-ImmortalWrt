@@ -51,4 +51,17 @@ uci -q commit argon || true
 # 清掉可能已缓存的在线壁纸地址（缓存文件在 /var，重启即消失，这里只作兜底）
 rm -f /var/run/argon_bing.url /var/run/argon_unsplash.url 2>/dev/null || true
 
+# ---- 4) 锁定 LuCI 主题为 argon ----
+# 本固件只打包 argon 一个主题：Build.sh 已把 luci-light 集合对 luci-theme-bootstrap 的
+# 依赖换成 argon，Device.yaml 又显式禁用了 bootstrap/material/openwrt/openwrt-2020/footstrap。
+# 但 /etc/config/luci 自带的 mediaurlbase 仍指向 /luci-static/bootstrap（luci-base 的默认值），
+# 这里显式改指 argon，避免任何时序问题下页面去加载一个已不存在的主题资源。
+# 序号 99 晚于主题包自带的 30_* 脚本，覆盖顺序有保证。
+uci -q delete luci.themes.Bootstrap
+uci -q delete luci.themes.BootstrapDark
+uci -q delete luci.themes.BootstrapLight
+uci -q set luci.themes.Argon='/luci-static/argon'
+uci -q set luci.main.mediaurlbase='/luci-static/argon'
+uci -q commit luci
+
 exit 0

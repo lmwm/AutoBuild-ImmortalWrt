@@ -137,6 +137,54 @@ add_or_keep luci-app-harbor-file \
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
+# 1.5) 系统精简：LuCI 只保留 Argon 一个主题
+#
+# 为什么必须改集合依赖：ImmortalWrt 的 include/target.mk 把 `luci` 放进
+# DEFAULT_PACKAGES.tweak（v25.12.2 第 66 行），而 luci → luci-light 集合的
+# LUCI_DEPENDS 里写死 `+luci-theme-bootstrap`。只把 bootstrap 写进 Device.yaml 的
+# disable 段还不够：依赖不满足时 defconfig 会把整个 luci 集合判为不可选，
+# 结果是固件里根本没有 LuCI。因此这里把集合对默认主题的依赖换成 argon，
+# 再由 Device.yaml 禁用 bootstrap 等多余主题。
+#
+# 上游若改了集合写法，下面会显式失败/告警，不会静默保留多余主题。
+prune_extra_themes() {
+    local mk patched=0 left
+
+    if [ ! -d "$OPENWRT_DIR/feeds/luci/collections" ]; then
+        echo "[ERROR] 未找到 feeds/luci/collections，无法精简主题"
+        exit 1
+    fi
+
+    for mk in "$OPENWRT_DIR"/feeds/luci/collections/*/Makefile; do
+        [ -f "$mk" ] || continue
+        grep -q '+luci-theme-bootstrap' "$mk" || continue
+        sed -i 's/+luci-theme-bootstrap/+luci-theme-argon/g' "$mk"
+        patched=1
+        echo "[OK] 集合默认主题改为 argon: ${mk#$OPENWRT_DIR/}"
+    done
+
+    # 残留即说明还有集合依赖 bootstrap，禁用后依赖链会断，直接失败更安全
+    left=$(grep -rl '+luci-theme-bootstrap' "$OPENWRT_DIR/feeds/luci/collections" 2>/dev/null || true)
+    if [ -n "$left" ]; then
+        echo "[ERROR] 仍有 LuCI 集合依赖 luci-theme-bootstrap，主题精简未完成:"
+        printf '%s\n' "$left" | sed 's/^/  /'
+        exit 1
+    fi
+
+    if [ "$patched" -eq 0 ]; then
+        echo "[WARN] 没有集合依赖 +luci-theme-bootstrap（上游可能已改默认主题），请复核主题是否只剩 argon"
+    fi
+
+    # 替换后的依赖必须真的有包可满足，否则同样会打不出 LuCI
+    if ! find "$OPENWRT_DIR" -maxdepth 5 -type d -name luci-theme-argon 2>/dev/null | grep -q .; then
+        echo "[ERROR] 未找到 luci-theme-argon 包目录，集合依赖无法满足"
+        exit 1
+    fi
+    echo "[OK] 主题精简完成：集合依赖 argon，bootstrap 等多余主题由 Device.yaml 禁用"
+}
+
+prune_extra_themes
+
 # 2) 设备定制
 # files/ 与固件根目录一一对应，合并进 base-files（其 Package/install 会 cp ./files/*），
 # 随源码树一起编译。执行时工作目录是源码树，故按脚本位置推导设备目录，
