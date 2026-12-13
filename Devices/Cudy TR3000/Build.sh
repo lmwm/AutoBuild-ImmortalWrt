@@ -8,6 +8,11 @@ set -e
 
 OPENWRT_DIR="$(pwd)"
 
+# 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、patches/）。
+# 必须在最前面定好，因为脚本是在 cd 进源码树之后以绝对路径调用的，不能用相对路径。
+BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_SH_DIR_PATCHES="$BUILD_SH_DIR/patches"
+
 # 1) 外部软件包：feeds 无此包则克隆；外部 PKG_VERSION 更新才删链接替换，否则用自带。
 
 EXT_TMP_DIR="${TMPDIR:-/tmp}/ext-pkg-src"
@@ -135,6 +140,29 @@ install_openclash_core
 add_or_keep luci-app-harbor-file \
     https://github.com/destan19/luci-app-harbor-file.git luci-app-harbor-file
 
+# 1.4) Harbor File 的 Argon 主题适配
+#
+# 插件是一套独立的样式体系（不使用 cbi-button/btn/cbi-value 等 LuCI 类名，
+# 在模板里出现 0 次），因此 Argon 的 cascade.css 对它外观零影响，观感必然割裂。
+# 但它的全部配色收敛为 11 个 --fm-* 变量（模板内引用 177 次、只在 4 处定义），
+# 只要覆盖这 4 处定义就能整体换肤，不必逐条改样式规则。
+#
+# 皮肤 CSS 放在本目录 patches/harbor-file/argon-skin.css，颜色一律引用 Argon 的
+# :root 变量（--primary/--danger/--gray-dark 等），用户在 Argon 主题设置里改主色时
+# 插件自动跟随。注入脚本会在构建期把 CSS 放进包的 htdocs 并在模板 </style> 后插一行
+# <link> —— 改的是 add_or_keep 克隆出来的临时副本，不写回上游仓库。
+#
+# 只在包确实被采用时才注入：add_or_keep 可能因版本门控判定「用 feeds 自带」，
+# 此时 package/app/ 下没有该包，注入脚本会因找不到模板而失败——故先判断目录存在。
+if [ -d "$OPENWRT_DIR/package/app/luci-app-harbor-file" ]; then
+    bash "$BUILD_SH_DIR_PATCHES/apply-argon-skin.sh" \
+        "$OPENWRT_DIR" \
+        "$BUILD_SH_DIR_PATCHES/argon-skin.css" \
+        luci-app-harbor-file
+else
+    echo "[INFO] package/app/luci-app-harbor-file 不存在（未采用外部版本），跳过 Argon 皮肤注入"
+fi
+
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
 # 1.5) 系统精简：LuCI 只保留 Argon 一个主题
@@ -189,7 +217,7 @@ prune_extra_themes
 # files/ 与固件根目录一一对应，合并进 base-files（其 Package/install 会 cp ./files/*），
 # 随源码树一起编译。执行时工作目录是源码树，故按脚本位置推导设备目录，
 # 并允许 DEVICE_DIR / DEVICE_FILES 覆盖；合并后逐项校验，缺失即失败。
-BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# BUILD_SH_DIR 已在脚本开头按位置推导（patches/ 注入需要它）
 DEVICE_DIR="${DEVICE_DIR:-$BUILD_SH_DIR}"
 DEVICE_FILES="${DEVICE_FILES:-$DEVICE_DIR/files}"
 

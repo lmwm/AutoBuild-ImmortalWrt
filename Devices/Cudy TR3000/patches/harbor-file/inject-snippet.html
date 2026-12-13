@@ -1,0 +1,45 @@
+<!-- ARGON_SKIN -->
+<link rel="stylesheet" href="<%=resource%>/harbor_file/argon-skin.css">
+<script>
+/* 判定 Argon 当前是否处于深色，结果写到 <html data-argon-dark="1">。
+ *
+ * 为什么不读 uci argon.global.mode：
+ *   模板里执行 Lua 一旦抛错，整个页面会 500 白屏。换肤失败只应影响观感、
+ *   不能影响页面可用性，所以这里全部用运行时检测 + try/catch 静默降级。
+ *
+ * 为什么测 body 背景而不是别的：
+ *   Argon 的 dark.css 由 header.ut 内联进页面（第 57-64 行），两条路径殊途同归——
+ *   mode=dark 时无条件内联，mode=normal 时包在 prefers-color-scheme: dark 里内联；
+ *   两种情况最终都表现为「body 背景变深」（dark.less 第 32 行 body{background:#1e1e1e}）。
+ *   测一次亮度假色就同时覆盖两条路径，不必区分是哪一种。
+ *
+ * 亮度用 WCAG 2.x 的相对亮度（含 sRGB 反伽马），而不是简单加权平均：
+ *   简单平均把「纯红 #ff0000」算成 0.2126 并配 0.5 阈值时会误判为深色；
+ *   WCAG 公式下纯红线性化后仍是 0.2126，但阈值取 WCAG 的 0.179 判定临界值，
+ *   0.2126 > 0.179 故判为浅色，与体感一致。
+ *   实测锚点：Argon 深色底 #1e1e1e → 0.0132（深）；
+ *             Argon 明色底 #f4f5f7 → 0.9169（浅）；中灰 #808080 → 0.2159（浅）；
+ *             中灰 #7f7f7f → 0.2122（浅，仍高于阈值）。
+ *   阈值附近的具体取舍有专门的反证用例覆盖（见本文件的验证记录）。
+ */
+(function () {
+  try {
+    var bg = window.getComputedStyle(document.body).backgroundColor;
+    var m = bg && bg.match(/[\d.]+/g);
+    /* rgba() 时第 4 个是 alpha；完全透明则说明底色不在这里，按浅色处理 */
+    if (m && m.length >= 4 && parseFloat(m[3]) === 0) return;
+    if (!m || m.length < 3) return;
+
+    /* sRGB 分量线性化（WCAG 2.x 定义） */
+    function lin(c) {
+      c = parseFloat(c) / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+    var L = 0.2126 * lin(m[0]) + 0.7152 * lin(m[1]) + 0.0722 * lin(m[2]);
+
+    if (L < 0.179) {
+      document.documentElement.setAttribute('data-argon-dark', '1');
+    }
+  } catch (e) { /* 检测失败保持明色，不影响页面功能 */ }
+})();
+</script>

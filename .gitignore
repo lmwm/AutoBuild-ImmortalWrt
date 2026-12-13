@@ -30,6 +30,10 @@ tags_raw.txt
 config_diff_report.txt
 *.log
 
+# 编译产物误落设备目录时的 .config（形如 20261210-0145-Cudy TR3000-...-config.config）
+# 真实配置以 Device.yaml 为唯一来源，产物 .config 不纳入版本控制
+Devices/*/*-config.config
+
 # 编辑器与系统文件
 .vscode/
 .idea/
