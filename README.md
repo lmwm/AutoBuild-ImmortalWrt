@@ -340,6 +340,30 @@ fi
 - 生成文件体积：两个副本各 2.3 MB。想缩小体积可转成同尺寸 JPEG（约 1/5，肉眼无差）；源图 `Wapper.png` 曾放在工作区根目录，**已不在仓库内**，需要重新生成请自备源图。
 - **主界面（登录后的 LuCI 页面）不走这套背景**：主题只为登录页渲染背景，`cascade.css` 里没有任何指向 `background/` 或 `img/bg1.jpg` 的规则，登录后的页面用主题色填充。
 
+#### LuCI 主题精简（只保留 Argon）
+
+固件只打包 **`luci-theme-argon`** 一个主题，bootstrap / material / openwrt / openwrt-2020 / footstrap 全部不进固件。这件事不能只靠在 `Device.yaml` 的 `disable` 段里写包名，原因是依赖链：
+
+```
+include/target.mk:66        DEFAULT_PACKAGES.tweak 含 luci
+collections/luci            LUCI_DEPENDS = +luci-light +luci-app-package-manager
+collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依赖
+```
+
+已按 ImmortalWrt v25.12.2 核实（`include/target.mk` 第 66 行；`feeds/luci` 提交 `d6167ea0` 的 `collections/luci-light/Makefile`）。若只禁用 `luci-theme-bootstrap` 而不动集合依赖，`luci-light` 的依赖不可满足，`make defconfig` 会把整个 `luci` 集合判为不可选，**结果固件里根本没有 LuCI**（不是少个主题）。
+
+因此 `Build.sh` 增加了 `prune_extra_themes()`，在 feeds 装好、`[3.3]` 生成配置之前执行：
+
+1. 把 `feeds/luci/collections/*/Makefile` 里所有 `+luci-theme-bootstrap` 换成 `+luci-theme-argon`；
+2. 替换后仍有残留（说明上游新增了别的集合也依赖 bootstrap）→ **显式失败**，不静默放过；
+3. 校验 `luci-theme-argon` 包目录确实存在，否则集合依赖同样不可满足，显式失败；
+4. 完全没有集合依赖 bootstrap 时只告警（上游可能换了默认主题），由人复核。
+
+配合两处落地：
+
+- `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
+- `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
+
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 
 > **现状（重要）**：`luci-app-oaf` 及相关克隆与补丁**已从本仓库移除**——
