@@ -350,7 +350,11 @@ collections/luci            LUCI_DEPENDS = +luci-light +luci-app-package-manager
 collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依赖
 ```
 
-已按 ImmortalWrt v25.12.2 核实（`include/target.mk` 第 66 行；`feeds/luci` 提交 `d6167ea0` 的 `collections/luci-light/Makefile`）。若只禁用 `luci-theme-bootstrap` 而不动集合依赖，`luci-light` 的依赖不可满足，`make defconfig` 会把整个 `luci` 集合判为不可选，**结果固件里根本没有 LuCI**（不是少个主题）。
+已按 ImmortalWrt v25.12.2 核实（`include/target.mk` 第 66 行；`feeds/luci` 提交 `d6167ea0` 的 `collections/luci-light/Makefile`）。
+
+**只禁用 bootstrap 而不动集合依赖，后果不是「报错」而是「静默无效」**：`+` 前缀的依赖会被 `scripts/package-metadata.pl` 的 `mconf_depends()`（第 181-213 行）转成 Kconfig 的 `select`，而 `select` 会**强制把目标符号置为 `y`、覆盖 `.config` 里的 `is not set`**。所以 `# CONFIG_PACKAGE_luci-theme-bootstrap is not set` 会被 `make defconfig` 直接抹掉，bootstrap 仍然进固件。
+
+实测印证：20261210 那次构建的产物 `.config` 里，`Device.yaml` 当时**根本没有 bootstrap**，它却是 `CONFIG_PACKAGE_luci-theme-bootstrap=y`（同批的 material/footstrap-footstrap 等才是 `is not set`）。这也解释了为什么路由器上会看到「4 个主题」——bootstrap 一个包注册了 `Bootstrap`/`BootstrapDark`/`BootstrapLight` 三条（`30_luci-theme-bootstrap` 脚本），加 argon 的一条正好 4 条。
 
 因此 `Build.sh` 增加了 `prune_extra_themes()`，在 feeds 装好、`[3.3]` 生成配置之前执行：
 
@@ -363,6 +367,29 @@ collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依�
 
 - `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
 - `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
+
+#### Harbor File 文件管理插件的 Argon 主题适配
+
+`luci-app-harbor-file`（destan19 原版，纯 lua 插件）自成一体的样式体系，**完全不使用 LuCI 类名**——`cbi-button` / `btn` / `cbi-value` / `cbi-section` 在它的 `index.htm` 里出现 **0 次**。因此 Argon 的 `cascade.css` 对它外观没有任何影响，观感必然与其它页面割裂。
+
+但它的配色收敛得很好：全部颜色走 11 个 `--fm-*` CSS 变量（模板内 `var()` 引用 **177 次**），只在 **4 处**定义（`.file-manager` 与 `.fm-context-menu`/`.fm-dialog`，各含明暗两套）。所以只需覆盖这 4 处定义就能整体换肤，不必改任何样式规则。
+
+实现放在 `Devices/Cudy TR3000/patches/harbor-file/`，由 `Build.sh` 的 `1.4)` 段调用：
+
+| 文件 | 作用 |
+|---|---|
+| `argon-skin.css` | 把 `--fm-*` 映射到 Argon 的 `:root` 变量（`--primary`/`--danger`/`--gray-dark` 等），明暗两套；含对比度修正 |
+| `inject-snippet.html` | 运行时判定 Argon 是否深色，写到 `<html data-argon-dark>` |
+| `apply-argon-skin.sh` | 构建期把 CSS 放进包的 `htdocs`，并在模板 `</style>` 后注入引用 |
+
+几个关键决策与依据：
+
+- **颜色引用 Argon 变量而不是硬编码**：用户在「Argon 主题设置」改主色时插件自动跟随。但**文字型强调色必须压深一档**：模板的 `.fm-nav-item.active` 是 `color:var(--fm-accent)` + `background:var(--fm-selected)`，直接用主色 `#5e72e4` 落在浅主色底上只有 **3.71:1**，低于 WCAG AA 的 4.5，实测选中项文字发灰难读；改用 `#4a5cd0` 后 **5.63:1**。
+- **深色不沿用 `--dark-primary`**：`#483d8b` 与选中底色同为紫系，文字几乎不可见；深色下强调色改用亮色 `#9aa6f0`，实测 **7.21:1**，正文 `#ccc` on `#1e1e1e` 为 **10.38:1**。
+- **深色检测放运行时、不放模板 Lua**：模板里执行 Lua 一旦抛错会让整页 500；换肤失败只应影响观感，不能影响可用性。检测用 WCAG 相对亮度（含 sRGB 反伽马）+ `0.179` 阈值，读的是 `body` 计算后的背景色 —— 这样 `mode=dark`（Argon 直接内联 `dark.css`）与 `mode=normal`+系统深色（`dark.css` 包在 `@media (prefers-color-scheme: dark)` 里）两条路径都能覆盖。**不能用简单加权平均**：它会把纯红 `#ff0000` 算成 0.2126 并误判为深色。
+- **插件原有的 `[data-darkmode="true"]` 选择器是死样式**：模板里有 34 处，但**没有任何代码设置该属性**，所以那套深色样式从来没生效过。本适配不沿用这个错误。
+- **注入脚本先校验后落地、幂等、失败即中止**：先确认模板有 `</style>` 再复制文件（避免留下「有样式没引用」的半成品）；注入位置必须早于 `.file-manager` 容器（否则被容器内规则反压）；模板结构变化导致找不到注入点时显式报错，不静默产出未换肤的固件。
+- **改的是构建期临时副本**：`apply-argon-skin.sh` 作用在 `add_or_keep` 克隆出来的 `package/app/luci-app-harbor-file`，Actions 结束即丢弃，不写回上游仓库，也不需要长期维护 fork。
 
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 
