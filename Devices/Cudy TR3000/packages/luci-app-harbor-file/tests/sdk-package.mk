@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Harbor File（destan19/luci-app-harbor-file）+ Argon 皮肤，独立打包用 Makefile。
+# Harbor File（本仓库 packages/luci-app-harbor-file 应用源码）的独立 SDK 打包 Makefile。
 #
-# 为什么不用上游自带的 Makefile：
-#   上游 Makefile 依赖 $(TOPDIR)/feeds/luci/luci.mk，而本 SDK（immortalwrt-sdk-25.12.2-filogic）
-#   不带 feeds，luci.mk 不存在。这里改用标准 include/package.mk 并复刻 luci.mk 的安装规则
-#   （luasrc → /usr/lib/lua/luci、htdocs → /www、root → /），产物是标准 .apk。
+# 为什么不用应用包里自带的 Makefile：
+#   应用包 Makefile 是标准 LuCI 应用形式（include $(TOPDIR)/feeds/luci/luci.mk），
+#   在 OpenWrt/ImmortalWrt 完整源码树里可直接 `make package/luci-app-harbor-file/compile`；
+#   但独立 SDK 不带 feeds、没有 luci.mk。这里改用标准 include/package.mk 并复刻 luci.mk 的
+#   安装规则（luasrc → /usr/lib/lua/luci、htdocs → /www、root → /），产物是标准 .apk。
 #
-# 包内容 = 参考仓库 References/luci-app-harbor-file（提交 385151f）
-#          + 本仓库 patches/harbor-file 的构建期补丁：
-#            · apply-argon-skin.sh   注入 Argon 皮肤（argon-skin.css 已放进 htdocs）
-#            · apply-simplify-ui.py  移除侧边栏/快速访问，只保留目录浏览；
-#                                   并把合并中文语言包放进 root/usr/lib/lua/luci/i18n/
-# 本 Makefile 只负责把已注入补丁的 package/harbor/src 打成一个 apk；src 由
-# 维护者手工同步（参考仓库 + 两个补丁脚本），不参与固件构建。
+# 用法（WSL Debian）：
+#   应用包整份源码 → $SDK/package/harbor/src/（含 luasrc、htdocs、root、po）
+#   本文件 → $SDK/package/harbor/Makefile
+#   cd $SDK && make package/harbor/compile
+#   产物：bin/packages/aarch64_cortex-a53/base/luci-app-harbor-file-1.0-r4.apk
 
 include $(TOPDIR)/rules.mk
 

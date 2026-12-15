@@ -8,10 +8,9 @@ set -e
 
 OPENWRT_DIR="$(pwd)"
 
-# 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、patches/）。
+# 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、packages/）。
 # 必须在最前面定好，因为脚本是在 cd 进源码树之后以绝对路径调用的，不能用相对路径。
 BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUILD_SH_DIR_PATCHES="$BUILD_SH_DIR/patches"
 
 # 1) 外部软件包：feeds 无此包则克隆；外部 PKG_VERSION 更新才删链接替换，否则用自带。
 
@@ -137,39 +136,34 @@ install_openclash_core() {
 
 install_openclash_core
 
-add_or_keep luci-app-harbor-file \
-    https://github.com/destan19/luci-app-harbor-file.git luci-app-harbor-file
-
-# 1.4) Harbor File 的 Argon 主题适配
+# 1.4) Harbor File：本仓库自带的完整 LuCI 应用源码（标准可编译的 luci-app 包）
 #
-# 插件是一套独立的样式体系（不使用 cbi-button/btn/cbi-value 等 LuCI 类名，
-# 在模板里出现 0 次），因此 Argon 的 cascade.css 对它外观零影响，观感必然割裂。
-# 但它的全部配色收敛为 11 个 --fm-* 变量（模板内引用 177 次、只在 4 处定义），
-# 只要覆盖这 4 处定义就能整体换肤，不必逐条改样式规则。
-#
-# 皮肤 CSS 放在本目录 patches/harbor-file/argon-skin.css，颜色一律引用 Argon 的
-# :root 变量（--primary/--danger/--gray-dark 等），用户在 Argon 主题设置里改主色时
-# 插件自动跟随。注入脚本会在构建期把 CSS 放进包的 htdocs 并在模板 </style> 后插一行
-# <link> —— 改的是 add_or_keep 克隆出来的临时副本，不写回上游仓库。
-#
-# 只在包确实被采用时才注入：add_or_keep 可能因版本门控判定「用 feeds 自带」，
-# 此时 package/app/ 下没有该包，注入脚本会因找不到模板而失败——故先判断目录存在。
-if [ -d "$OPENWRT_DIR/package/app/luci-app-harbor-file" ]; then
-    bash "$BUILD_SH_DIR_PATCHES/apply-argon-skin.sh" \
-        "$OPENWRT_DIR" \
-        "$BUILD_SH_DIR_PATCHES/argon-skin.css" \
-        luci-app-harbor-file
-
-    # 1.4b) 精简 UI + 中文界面（用户 2026-12-15 要求：只要简单目录浏览，移除侧边栏与快速访问）
-    #   模板改写：删除侧栏 DOM/CSS/JS、quick_access 与 this_pc 两个虚拟视图，启动直接进根目录
-    #   中文化：把随补丁保存的合并语言包放进包内 root/usr/lib/lua/luci/i18n/，
-    #   随主包安装为 harbor_file_bundled.zh-cn.lmo（独立文件名，避开 luci-i18n 包的同名文件）
-    #   幂等；上游模板结构变化导致替换点对不上时脚本显式失败，不会静默产出旧界面。
-    python3 "$BUILD_SH_DIR_PATCHES/apply-simplify-ui.py" \
-        "$OPENWRT_DIR/package/app/luci-app-harbor-file"
-else
-    echo "[INFO] package/app/luci-app-harbor-file 不存在（未采用外部版本），跳过 Argon 皮肤与精简 UI 注入"
+# 源码位于 Devices/Cudy TR3000/packages/luci-app-harbor-file/：
+#   Makefile（标准 luci.mk 形式）+ luasrc/ + htdocs/ + po/zh_Hans/ + root/
+# 已内置上游 385151f 的代码与我们对它的改造：Argon 3.x 皮肤、精简 UI
+# （移除侧边栏/快速访问/「此设备」虚拟视图，启动直接进根目录）、完整中文翻译
+# 与随主包安装的 harbor_file_bundled.zh-cn.lmo。
+# 构建时不再从 GitHub 克隆上游、也不再打补丁；直接复制到 package/app/ 作为标准包编译。
+HARBOR_APP_SRC="$BUILD_SH_DIR/packages/luci-app-harbor-file"
+if [ ! -f "$HARBOR_APP_SRC/Makefile" ] || [ ! -f "$HARBOR_APP_SRC/luasrc/view/harbor_file/index.htm" ]; then
+    echo "[ERROR] 未找到自带的 Harbor File 应用源码: $HARBOR_APP_SRC"
+    exit 1
 fi
+# 同名 feeds 链接若存在必须移除，否则 package 重名
+find "$OPENWRT_DIR/package/feeds/" -name "luci-app-harbor-file" -exec rm -rf {} + 2>/dev/null || true
+rm -rf "$OPENWRT_DIR/package/app/luci-app-harbor-file"
+mkdir -p "$OPENWRT_DIR/package/app"
+cp -a "$HARBOR_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-harbor-file"
+[ -f "$OPENWRT_DIR/package/app/luci-app-harbor-file/Makefile" ] || {
+    echo "[ERROR] Harbor File 应用源码复制失败"
+    exit 1
+}
+grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
+    "$OPENWRT_DIR/package/app/luci-app-harbor-file/Makefile" || {
+    echo "[ERROR] Harbor File 的 Makefile 不是标准 LuCI 应用形式"
+    exit 1
+}
+echo "[OK] Harbor File 本地应用源码已加入 package/app/luci-app-harbor-file（Argon 皮肤 + 精简 UI + 中文语言包）"
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
@@ -225,7 +219,7 @@ prune_extra_themes
 # files/ 与固件根目录一一对应，合并进 base-files（其 Package/install 会 cp ./files/*），
 # 随源码树一起编译。执行时工作目录是源码树，故按脚本位置推导设备目录，
 # 并允许 DEVICE_DIR / DEVICE_FILES 覆盖；合并后逐项校验，缺失即失败。
-# BUILD_SH_DIR 已在脚本开头按位置推导（patches/ 注入需要它）
+# BUILD_SH_DIR 已在脚本开头按位置推导（packages/ 与 files/ 定位需要它）
 DEVICE_DIR="${DEVICE_DIR:-$BUILD_SH_DIR}"
 DEVICE_FILES="${DEVICE_FILES:-$DEVICE_DIR/files}"
 

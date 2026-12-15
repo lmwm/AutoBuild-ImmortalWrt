@@ -368,25 +368,36 @@ collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依�
 - `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
 - `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
 
-#### Harbor File 文件管理插件：Argon 适配、精简 UI 与中文化
+#### Harbor File 文件管理插件（仓库内自带完整可编译 LuCI 应用）
 
-`luci-app-harbor-file`（destan19 原版，纯 lua 插件）不使用 LuCI 类名，配色收敛为 11 个 `--fm-*` CSS 变量。本仓库不改上游源码、不维护 fork，而是在构建期对 `add_or_keep` 克隆出来的 `package/app/luci-app-harbor-file` 临时副本打补丁：`Build.sh` 的 `1.4)` 段在皮肤注入后调用 `apply-simplify-ui.py`。补丁目录为 `Devices/Cudy TR3000/patches/harbor-file/`。
+从 2026-12-15 晚起，`luci-app-harbor-file` 不再依赖上游克隆 + 构建期补丁，而是以**完整应用源码**随本仓库维护，位置：
 
-| 文件 | 作用 |
-|---|---|
-| `argon-skin.css` / `inject-snippet.html` / `apply-argon-skin.sh` | 变量层换肤：把 `--fm-*` 映射到 Argon 3.x 的 `--surface-color` / `--text-strong` / `--focus-ring` 等 token（明暗由 Argon 自己切换，皮肤不写暗色值）；在模板 `</style>` 后注入 `<link ... argon-skin.css>` |
-| `apply-simplify-ui.py` | 2026-12-15：删除侧栏 DOM/CSS/JS、`quick_access` 与 `this_pc` 两个虚拟视图及 `navigation` 调用，只保留目录浏览；启动直接打开 `/`，面包屑从「系统磁盘」开始，根目录时「上一级」置灰；主目录设置项说明改为缩略图缓存说明 |
-| `zh_Hans.extra.po` / `harbor_file_bundled.zh-cn.lmo` | 上游 po 缺的 4 条文案（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条；与上游 `po/zh_Hans/harbor_file.po` 合并后由 luci 的 `po2lmo` 编译；随主包安装到 `/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo`（独立文件名，避免与 `luci-i18n-harbor-file-zh-cn` 包的同名文件冲突） |
-| `verify-template.sh` / `verify-template.lua` | 真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 重编 lmo 后逐字节比对 + 加载 lmo 的渲染断言；改补丁后必须跑它 |
-| `sdk-package.mk` | 不带 feeds 的 SDK 独立打包用 Makefile（当前 `PKG_RELEASE:=4`） |
+`Devices/Cudy TR3000/packages/luci-app-harbor-file/`
 
-关键结论（细节、实测数据与验证命令见 `Guides/HARBOR_FILE_DEV.md` §6）：
+```
+luci-app-harbor-file/
+├── Makefile                    # 标准 LuCI 应用：include $(TOPDIR)/feeds/luci/luci.mk，PKG_RELEASE:=4
+├── luasrc/controller/harbor_file.lua
+├── luasrc/view/harbor_file/index.htm        # 已内置精简 UI + Argon 皮肤 link
+├── htdocs/luci-static/resources/harbor_file/  # 原资源 + argon-skin.css
+├── po/zh_Hans/harbor_file.po   # 上游 290 条 + 补充 5 条（已合并）
+├── root/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo  # 编译产物，随主包安装
+├── LICENSE / README.md
+└── tests/verify-template.sh、tests/verify-template.lua、tests/sdk-package.mk
+```
 
-- **皮肤按路由器实际运行的 Argon 3.x 写**：`Build.sh` 会采用 jerrykuku 仓库的 3.x（取代 feeds 自带 2.4.7）。3.x 的 token 体系不同，只引用 token 即可随明暗模式自动切换，不再需要运行时亮度检测；危险按钮背景单独指定以保证对比度。
-- **`<%:...%>` 的翻译发生在模板编译期**：Lua 运行时的 C 代码在 `parse()` 时查当前 lmo 目录；必须先 `load_catalog("zh-cn", ...)` 再 parse，渲染阶段改 `translate` 无效。验证脚本按这个顺序，并实际加载生成的 lmo。
-- **补丁脚本幂等、先校验后落地、失败即中止**：每条替换都要求原文本恰好出现一处；上游模板结构变了直接报错，不静默产出旧界面或未换肤的固件。精简后会断言所有侧栏/快速访问标识已消失、目录浏览的关键函数仍在。
-- **`Build.sh` 依赖 `python3`**：`FullBuild.yml` 的依赖列表里已安装 python3。
-- **改动只发生在构建期副本**：Actions 结束后即丢弃，不写回 `destan19/luci-app-harbor-file`。
+**怎么编译**：
+
+- 完整 OpenWrt/ImmortalWrt 源码树：把该目录放到源码树 `package/` 下，按标准 LuCI 应用执行 `make package/luci-app-harbor-file/compile V=s`。`Build.sh` 的 `1.4)` 段就是把这份源码用 `cp -a` 复制到 `package/app/luci-app-harbor-file`（同时清掉同名 feeds 链接）——**不再从 GitHub 克隆，也不再运行补丁脚本**。
+- 独立 SDK（不带 feeds/luci.mk）：用 `tests/sdk-package.mk` 作为 `package/harbor/Makefile`，应用整包作为 `package/harbor/src`，`make package/harbor/compile`。本次 r4 apk 就是这样编出来的。
+
+**已内置的改造**：
+
+- **Argon 3.x 皮肤**：`argon-skin.css` 把 `--fm-*` 映射到 Argon 3.x 的 `--surface-color` / `--text-strong` / `--focus-ring` 等 token（明暗由 Argon 自己切换，皮肤不写暗色值）；模板 `</style>` 后带 `<link ... argon-skin.css>`。
+- **精简 UI**：模板已移除侧栏 DOM/CSS/JS、`quick_access` 与 `this_pc` 两个虚拟视图及 `navigation` 调用，只保留目录浏览；启动直接打开 `/`，面包屑从「系统磁盘」开始，根目录时「上一级」置灰；主目录设置说明改为缩略图缓存说明。
+- **中文界面**：`po/zh_Hans/harbor_file.po` 已补齐上游缺的 4 条（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条；`harbor_file_bundled.zh-cn.lmo` 由该 po 经 luci 的 `po2lmo` 编译，随主包安装到 `/usr/lib/lua/luci/i18n/`（独立文件名，避免与 `luci-i18n-harbor-file-zh-cn` 包的同名文件冲突；中文已内置，无需启用该 i18n 包）。
+
+**验证**：`bash Devices/Cudy TR3000/packages/luci-app-harbor-file/tests/verify-template.sh`（WSL Debian；依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`）。脚本用真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 从 po 重编 lmo 与仓库逐字节比对，并断言皮肤/精简/中文。实测与结果见 `Guides/HARBOR_FILE_DEV.md` §6.8–6.9。
 
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 
