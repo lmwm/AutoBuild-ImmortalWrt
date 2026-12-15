@@ -41,8 +41,10 @@ enable:
   - luci-app-argon-config
 
   # Harbor File 文件管理（2026-12-14 从 disable 段移入）
-  # 由 Build.sh 克隆 destan19/luci-app-harbor-file 并注入 Argon 皮肤
-  # （patches/harbor-file/argon-skin.css + apply-argon-skin.sh）。
+  # 由 Build.sh 克隆 destan19/luci-app-harbor-file 并在构建期打补丁：
+  #   apply-argon-skin.sh → Argon 皮肤；apply-simplify-ui.py → 移除侧边栏与快速访问，
+  #   只保留目录浏览，并把合并中文语言包 harbor_file_bundled.zh-cn.lmo 装进主包。
+  # 中文已内置，无需再启用 luci-i18n-harbor-file-zh-cn（避免同名 lmo 文件冲突）。
   # 它依赖 luci-compat（lua + luasrc 结构），该依赖由插件 Makefile 自带。
   - luci-app-harbor-file
 

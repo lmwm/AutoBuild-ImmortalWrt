@@ -368,28 +368,25 @@ collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依�
 - `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
 - `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
 
-#### Harbor File 文件管理插件的 Argon 主题适配
+#### Harbor File 文件管理插件：Argon 适配、精简 UI 与中文化
 
-`luci-app-harbor-file`（destan19 原版，纯 lua 插件）自成一体的样式体系，**完全不使用 LuCI 类名**——`cbi-button` / `btn` / `cbi-value` / `cbi-section` 在它的 `index.htm` 里出现 **0 次**。因此 Argon 的 `cascade.css` 对它外观没有任何影响，观感必然与其它页面割裂。
-
-但它的配色收敛得很好：全部颜色走 11 个 `--fm-*` CSS 变量（模板内 `var()` 引用 **177 次**），只在 **4 处**定义（`.file-manager` 与 `.fm-context-menu`/`.fm-dialog`，各含明暗两套）。所以只需覆盖这 4 处定义就能整体换肤，不必改任何样式规则。
-
-实现放在 `Devices/Cudy TR3000/patches/harbor-file/`，由 `Build.sh` 的 `1.4)` 段调用：
+`luci-app-harbor-file`（destan19 原版，纯 lua 插件）不使用 LuCI 类名，配色收敛为 11 个 `--fm-*` CSS 变量。本仓库不改上游源码、不维护 fork，而是在构建期对 `add_or_keep` 克隆出来的 `package/app/luci-app-harbor-file` 临时副本打补丁：`Build.sh` 的 `1.4)` 段在皮肤注入后调用 `apply-simplify-ui.py`。补丁目录为 `Devices/Cudy TR3000/patches/harbor-file/`。
 
 | 文件 | 作用 |
 |---|---|
-| `argon-skin.css` | 把 `--fm-*` 映射到 Argon 的 `:root` 变量（`--primary`/`--danger`/`--gray-dark` 等），明暗两套；含对比度修正 |
-| `inject-snippet.html` | 运行时判定 Argon 是否深色，写到 `<html data-argon-dark>` |
-| `apply-argon-skin.sh` | 构建期把 CSS 放进包的 `htdocs`，并在模板 `</style>` 后注入引用 |
+| `argon-skin.css` / `inject-snippet.html` / `apply-argon-skin.sh` | 变量层换肤：把 `--fm-*` 映射到 Argon 3.x 的 `--surface-color` / `--text-strong` / `--focus-ring` 等 token（明暗由 Argon 自己切换，皮肤不写暗色值）；在模板 `</style>` 后注入 `<link ... argon-skin.css>` |
+| `apply-simplify-ui.py` | 2026-12-15：删除侧栏 DOM/CSS/JS、`quick_access` 与 `this_pc` 两个虚拟视图及 `navigation` 调用，只保留目录浏览；启动直接打开 `/`，面包屑从「系统磁盘」开始，根目录时「上一级」置灰；主目录设置项说明改为缩略图缓存说明 |
+| `zh_Hans.extra.po` / `harbor_file_bundled.zh-cn.lmo` | 上游 po 缺的 4 条文案（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条；与上游 `po/zh_Hans/harbor_file.po` 合并后由 luci 的 `po2lmo` 编译；随主包安装到 `/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo`（独立文件名，避免与 `luci-i18n-harbor-file-zh-cn` 包的同名文件冲突） |
+| `verify-template.sh` / `verify-template.lua` | 真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 重编 lmo 后逐字节比对 + 加载 lmo 的渲染断言；改补丁后必须跑它 |
+| `sdk-package.mk` | 不带 feeds 的 SDK 独立打包用 Makefile（当前 `PKG_RELEASE:=4`） |
 
-几个关键决策与依据：
+关键结论（细节、实测数据与验证命令见 `Guides/HARBOR_FILE_DEV.md` §6）：
 
-- **颜色引用 Argon 变量而不是硬编码**：用户在「Argon 主题设置」改主色时插件自动跟随。但**文字型强调色必须压深一档**：模板的 `.fm-nav-item.active` 是 `color:var(--fm-accent)` + `background:var(--fm-selected)`，直接用主色 `#5e72e4` 落在浅主色底上只有 **3.71:1**，低于 WCAG AA 的 4.5，实测选中项文字发灰难读；改用 `#4a5cd0` 后 **5.63:1**。
-- **深色不沿用 `--dark-primary`**：`#483d8b` 与选中底色同为紫系，文字几乎不可见；深色下强调色改用亮色 `#9aa6f0`，实测 **7.21:1**，正文 `#ccc` on `#1e1e1e` 为 **10.38:1**。
-- **深色检测放运行时、不放模板 Lua**：模板里执行 Lua 一旦抛错会让整页 500；换肤失败只应影响观感，不能影响可用性。检测用 WCAG 相对亮度（含 sRGB 反伽马）+ `0.179` 阈值，读的是 `body` 计算后的背景色 —— 这样 `mode=dark`（Argon 直接内联 `dark.css`）与 `mode=normal`+系统深色（`dark.css` 包在 `@media (prefers-color-scheme: dark)` 里）两条路径都能覆盖。**不能用简单加权平均**：它会把纯红 `#ff0000` 算成 0.2126 并误判为深色。
-- **插件原有的 `[data-darkmode="true"]` 选择器是死样式**：模板里有 34 处，但**没有任何代码设置该属性**，所以那套深色样式从来没生效过。本适配不沿用这个错误。
-- **注入脚本先校验后落地、幂等、失败即中止**：先确认模板有 `</style>` 再复制文件（避免留下「有样式没引用」的半成品）；注入位置必须早于 `.file-manager` 容器（否则被容器内规则反压）；模板结构变化导致找不到注入点时显式报错，不静默产出未换肤的固件。
-- **改的是构建期临时副本**：`apply-argon-skin.sh` 作用在 `add_or_keep` 克隆出来的 `package/app/luci-app-harbor-file`，Actions 结束即丢弃，不写回上游仓库，也不需要长期维护 fork。
+- **皮肤按路由器实际运行的 Argon 3.x 写**：`Build.sh` 会采用 jerrykuku 仓库的 3.x（取代 feeds 自带 2.4.7）。3.x 的 token 体系不同，只引用 token 即可随明暗模式自动切换，不再需要运行时亮度检测；危险按钮背景单独指定以保证对比度。
+- **`<%:...%>` 的翻译发生在模板编译期**：Lua 运行时的 C 代码在 `parse()` 时查当前 lmo 目录；必须先 `load_catalog("zh-cn", ...)` 再 parse，渲染阶段改 `translate` 无效。验证脚本按这个顺序，并实际加载生成的 lmo。
+- **补丁脚本幂等、先校验后落地、失败即中止**：每条替换都要求原文本恰好出现一处；上游模板结构变了直接报错，不静默产出旧界面或未换肤的固件。精简后会断言所有侧栏/快速访问标识已消失、目录浏览的关键函数仍在。
+- **`Build.sh` 依赖 `python3`**：`FullBuild.yml` 的依赖列表里已安装 python3。
+- **改动只发生在构建期副本**：Actions 结束后即丢弃，不写回 `destan19/luci-app-harbor-file`。
 
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 

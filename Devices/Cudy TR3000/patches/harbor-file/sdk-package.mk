@@ -8,13 +8,18 @@
 #   （luasrc → /usr/lib/lua/luci、htdocs → /www、root → /），产物是标准 .apk。
 #
 # 包内容 = 参考仓库 References/luci-app-harbor-file（提交 385151f）
-#          + 本仓库 patches/harbor-file 注入的 Argon 皮肤（argon-skin.css 已放进 htdocs）。
+#          + 本仓库 patches/harbor-file 的构建期补丁：
+#            · apply-argon-skin.sh   注入 Argon 皮肤（argon-skin.css 已放进 htdocs）
+#            · apply-simplify-ui.py  移除侧边栏/快速访问，只保留目录浏览；
+#                                   并把合并中文语言包放进 root/usr/lib/lua/luci/i18n/
+# 本 Makefile 只负责把已注入补丁的 package/harbor/src 打成一个 apk；src 由
+# 维护者手工同步（参考仓库 + 两个补丁脚本），不参与固件构建。
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-harbor-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -26,13 +31,13 @@ define Package/$(PKG_NAME)
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=LuCI app for Harbor File (Argon skin)
+  TITLE:=LuCI app for Harbor File (Argon skin, simplified UI, zh-cn bundled)
   DEPENDS:=+luci-compat +luci-lua-runtime
   PKGARCH:=all
 endef
 
 define Package/$(PKG_NAME)/description
-  Harbor File file manager for LuCI, with Argon theme skin injected at build time.
+  Harbor File file manager for LuCI: simplified directory-only UI (sidebar and quick access removed), Argon skin, bundled zh-cn catalog.
 endef
 
 define Build/Prepare

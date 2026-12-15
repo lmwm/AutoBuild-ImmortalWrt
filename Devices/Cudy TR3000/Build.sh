@@ -159,8 +159,16 @@ if [ -d "$OPENWRT_DIR/package/app/luci-app-harbor-file" ]; then
         "$OPENWRT_DIR" \
         "$BUILD_SH_DIR_PATCHES/argon-skin.css" \
         luci-app-harbor-file
+
+    # 1.4b) 精简 UI + 中文界面（用户 2026-12-15 要求：只要简单目录浏览，移除侧边栏与快速访问）
+    #   模板改写：删除侧栏 DOM/CSS/JS、quick_access 与 this_pc 两个虚拟视图，启动直接进根目录
+    #   中文化：把随补丁保存的合并语言包放进包内 root/usr/lib/lua/luci/i18n/，
+    #   随主包安装为 harbor_file_bundled.zh-cn.lmo（独立文件名，避开 luci-i18n 包的同名文件）
+    #   幂等；上游模板结构变化导致替换点对不上时脚本显式失败，不会静默产出旧界面。
+    python3 "$BUILD_SH_DIR_PATCHES/apply-simplify-ui.py" \
+        "$OPENWRT_DIR/package/app/luci-app-harbor-file"
 else
-    echo "[INFO] package/app/luci-app-harbor-file 不存在（未采用外部版本），跳过 Argon 皮肤注入"
+    echo "[INFO] package/app/luci-app-harbor-file 不存在（未采用外部版本），跳过 Argon 皮肤与精简 UI 注入"
 fi
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
