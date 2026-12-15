@@ -1,115 +1,241 @@
 /*
- * Harbor File 的 Argon 主题适配
+ * Harbor File 的 Argon 主题适配（针对固件实际运行的 jerrykuku/luci-theme-argon 3.2.2）
  *
- * 依据（均按 luci-theme-argon / immortalwrt luci feed d6167ea0 核实）：
+ * 为什么是 3.2.2 而不是 luci feed 里的 2.4.7：
+ *   Build.sh 的 add_or_keep 会克隆 jerrykuku/luci-theme-argon 的 master 并与 feeds 自带的
+ *   PKG_VERSION 比较，外部 3.2.2 > 自带 2.4.7，故替换采用。已按 3.2.2 源码核实
+ *   （htdocs/luci-static/argon/css/base.css 与 ucode/template/themes/argon/head.ut）。
+ *   2.4.7 的 token（--white 恒 #fff、--gray-dark 等）在 3.2.2 里不随暗色切换，
+ *   所以皮肤必须绑定 3.2.2 的真实 token，不能沿用旧名。
+ *
+ * 依据（均按 3.2.2 源码核实）：
  *  1. 插件是独立样式体系，完全不使用 LuCI 类名（cbi-button / btn / cbi-value /
- *     cbi-section 在 index.htm 里出现 0 次），所以 Argon 的 cascade.css 对它零影响。
- *  2. 插件把配色收敛成 11 个 --fm-* 变量（模板内 var() 引用 177 次），但只在 4 处定义：
+ *     cbi-section 在 index.htm 里出现 0 次），所以 Argon 的样式表对它零影响。
+ *  2. 插件把配色收敛成 11 个 --fm-* 变量（模板内 var() 引用 177 次），只在 4 处定义：
  *     .file-manager（明/暗两套）、.fm-context-menu + .fm-dialog（明/暗两套）。
- *     覆盖这 4 处即可整体换肤，无需逐条改规则。
- *  3. Argon 的真实配色在 :root（cascade.less 第 25-61 行）：--primary #5e72e4、
- *     --danger #f5365c、--gray-dark #32325d、--gray #8898aa、--lighter #e9ecef、
- *     --background-color #f4f5f7、边框 #dee2e6、圆角 0.25rem。
- *     这里一律引用 Argon 变量而非硬编码，用户在「Argon 主题设置」改主色时自动跟随。
- *  4. 深色：Argon 不设 data-darkmode，而是把 dark.css 内联进页面（header.ut 第 57-64 行）；
- *     mode=dark 时直接内联，mode=normal 时包在 @media (prefers-color-scheme: dark) 内。
- *     插件原有的 34 处 [data-darkmode="true"] 选择器没有任何代码设置该属性，是从未生效的
- *     死样式，这里不重复那个错误。
- *     改用注入片段里的运行时检测：读 body 计算后的背景亮度，深色则给 <html> 加
- *     data-argon-dark="1"。这样两条暗色路径（显式 dark / 系统深色）都能覆盖，
- *     且检测失败只降级为明色，不影响页面可用（模板里不放 Lua，避免报错导致 500）。
+ *  3. 3.2.2 的 token 在 :root（亮色）、:root[data-argon-mode="dark"]（显式暗色）、
+ *     以及 @media (prefers-color-scheme: dark) 下 :root:not([data-argon-mode="light"]):not(
+ *     [data-argon-mode="dark"])（自动暗色）三处成组定义，同名 token 自动随模式切换
+ *     （base.css L23/L216/L354）。所以皮肤只引用 token、不自己写暗色值。
+ *  4. head.ut L100-L103 会把用户在 Argon 主题设置里改的主色写成 --light-primary /
+ *     --dark-primary / --light-accent-fill / --dark-accent-fill，故引用 token 不硬编码。
  *
  * 覆盖方式：本文件后于模板内联样式加载（注入在 </style> 之后），
- * 且选择器刻意提升特异性（(0,2,0) 与 (0,3,0)），不使用 !important。
- * 本文件只改配色与圆角观感，不改布局尺寸（不碰 min-height / 宽高 / 断点）。
+ * 选择器提升特异性（html 前缀）；不使用 !important。只改配色与圆角，不改布局尺寸。
+ *
+ * 2026-12-15 修订（WSL 真实 Chromium 实测后）：
+ *  - 旧版把 --fm-danger 映射到 --danger，暗色下是浅粉 #ffa9ae 作按钮背景配白字，
+ *    对比度仅 1.82:1。现改为：文字型用 --strength-weak-text，危险按钮背景单独指定。
+ *  - 插件有约 39 处写死的浅色（.fm-status、文本编辑器、二进制查看器、日志、设置控件等），
+ *    在 Argon 暗色下会成白块/刺眼。现统一改映射到随模式切换的 token。
  */
 
-/* ---------- 明色（Argon normal）---------- */
+/* ---------- 一、主界面与弹层：11 个 --fm-* 变量 ---------- */
 
 /* 特异性 (0,2,0) > 原定义 (0,1,0) */
 html .file-manager {
-  /* --fm-accent 同时用于「图标/边框」和「选中项文字」（模板 .fm-nav-item.active
-     是 color:var(--fm-accent) + background:var(--fm-selected)）。
-     直接用 Argon 主色 #5e72e4 落在浅主色底上只有 3.71:1，低于 WCAG AA 的 4.5，
-     实测选中项文字发灰难读，故文字型强调统一用压深一档的 #4a5cd0（实测 4.97:1）。
-     选择器图标沿用同色，视觉上仍属 Argon 主色系。 */
-  --fm-accent: #4a5cd0;
-  /* Argon 无「浅主色」变量，用主色低透明度叠出浅底；随 --primary 自定义值不自动跟随，
-     这是 CSS 变量无法做颜色运算的限制，故保持与 Argon 默认主色一致。 */
-  --fm-accent-soft: rgba(94, 114, 228, 0.12);
+  /* --fm-accent 同时用于「文字色」与「主按钮/进度条背景」。
+     3.2.2 的 --primary（亮 #5e72e4 / 暗 #5a6cc5）作文字落在选中底
+     --dropdown-selected-bg（#e8ecff / #262e4f）上只有 3.57:1 与 2.77:1，
+     低于 WCAG AA 4.5。故文字型选择器（见第二节）改用 --focus-ring
+     （亮 #3446ab → 6.85:1；暗 #d3ddff → 9.81:1），背景/边框型仍用 --accent-fill。 */
+  --fm-accent: var(--accent-fill, #596cd9);
+  /* Argon 无「浅主色」token，用主色低透明度叠出浅底。
+     不用 color-mix()：旧浏览器内核不支持。 */
+  --fm-accent-soft: rgba(94, 114, 228, 0.14);
   --fm-bg: var(--background-color, #f4f5f7);
-  --fm-panel: var(--white, #fff);
-  --fm-sidebar: var(--white, #fff);
-  --fm-border: #dee2e6;
-  --fm-text: var(--gray-dark, #32325d);
-  --fm-muted: var(--gray, #8898aa);
-  --fm-hover: var(--lighter, #e9ecef);
-  --fm-selected: rgba(94, 114, 228, 0.16);
-  --fm-danger: var(--danger, #f5365c);
+  --fm-panel: var(--surface-color, #fff);
+  --fm-sidebar: var(--surface-raised, #fff);
+  --fm-border: var(--border-color, #dee2e6);
+  --fm-text: var(--text-strong, #32325d);
+  /* --fm-muted 也用在选中/悬停底色上（.fm-item-meta 在 .fm-item.selected / :hover 内）。
+     3.2.2 的 --muted-text（亮 #626f80）落 #e8ecff 选中底只有 4.35:1、落 #e4e9ee 悬停底
+     只有 4.19:1，低于 4.5。改用 --text-color（亮 #525f7f：白底 6.36、选中 5.41、悬停 5.21；
+     暗 #ccc：9.54 / 8.24 / 6.87），与 --fm-text(--text-strong) 仍有层级差。 */
+  --fm-muted: var(--text-color, #525f7f);
+  --fm-hover: var(--surface-active, #e4e9ee);
+  --fm-selected: var(--dropdown-selected-bg, #e8ecff);
+  /* --fm-danger 在模板里是文字色（.fm-status.error / .fm-delete-name）。
+     3.2.2 的 --danger 亮 #f5365c 在白底只有 3.77:1；--strength-weak-text
+     亮 #b42318 → 6.57:1、暗 #ffb4ab → 9.02:1，是 Argon 自己的「弱/危险文字」token。 */
+  --fm-danger: var(--strength-weak-text, #b42318);
 
-  /* Argon 的观感特征：0.25rem 圆角、淡双层阴影、Argon 字体栈 */
-  border-radius: 0.25rem;
-  box-shadow: 0 1px 3px rgba(50, 50, 93, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* 3.2.2 的观感特征：卡片圆角、柔和阴影、Argon 字体栈 */
+  border-radius: var(--radius-card, 0.75rem);
+  box-shadow: var(--section-shadow, 0 0 1rem rgba(136, 152, 170, 0.15));
   font-family: var(--font-family-sans-serif, "Segoe UI", "Microsoft YaHei", sans-serif);
 }
 
 /* 上下文菜单与对话框挂在 body 下，不在 .file-manager 内，需单独覆盖 */
 html .fm-context-menu,
 html .fm-dialog {
-  --fm-accent: #4a5cd0;
-  --fm-accent-soft: rgba(94, 114, 228, 0.12);
-  --fm-panel: var(--white, #fff);
-  --fm-sidebar: var(--white, #fff);
-  --fm-border: #dee2e6;
-  --fm-text: var(--gray-dark, #32325d);
-  --fm-muted: var(--gray, #8898aa);
-  --fm-hover: var(--lighter, #e9ecef);
-  --fm-selected: rgba(94, 114, 228, 0.16);
-  --fm-danger: var(--danger, #f5365c);
+  --fm-accent: var(--accent-fill, #596cd9);
+  --fm-accent-soft: rgba(94, 114, 228, 0.14);
+  --fm-panel: var(--surface-color, #fff);
+  --fm-sidebar: var(--surface-raised, #fff);
+  --fm-border: var(--border-color, #dee2e6);
+  --fm-text: var(--text-strong, #32325d);
+  --fm-muted: var(--muted-text, #626f80);
+  --fm-hover: var(--surface-active, #e4e9ee);
+  --fm-selected: var(--dropdown-selected-bg, #e8ecff);
+  --fm-danger: var(--strength-weak-text, #b42318);
 
-  border-radius: 0.25rem;
-  box-shadow: 0 4px 16px rgba(50, 50, 93, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-dialog, 1rem);
+  box-shadow: var(--dropdown-shadow, 0 4px 8px rgba(0, 0, 0, .06), 0 12px 24px rgba(0, 0, 0, .12));
   font-family: var(--font-family-sans-serif, "Segoe UI", "Microsoft YaHei", sans-serif);
 }
 
-/* ---------- 深色（由注入片段的运行时检测驱动）---------- */
+/* ---------- 二、文字型强调：用 --focus-ring 保证对比度 ---------- */
 
-/* Argon 深色的实测底色：页面 #1e1e1e、侧栏 #181819、文字 #cccccc
-   （dark.less 第 32-34、409、436 行）。
-   特异性 (0,3,0)，同时压过模板的明色 (0,1,0) 与暗色 (0,2,0) 定义。
-   data-argon-dark 由 inject-snippet.html 依据 body 背景亮度设置，
-   因此 mode=dark 与 mode=normal+系统深色两种情况共用同一套规则。
-
-   注意 --fm-accent 在深色下不能沿用 --dark-primary(#483d8b)：
-   模板的 .fm-nav-item.active 是 color:var(--fm-accent) + background:var(--fm-selected)，
-   两者若同为紫系则文字几乎看不见（实测选中项文字不可读）。
-   故深色下改用亮色强调，与深色底形成足够对比。 */
-html[data-argon-dark="1"] .file-manager,
-html[data-argon-dark="1"] .fm-context-menu,
-html[data-argon-dark="1"] .fm-dialog {
-  /* 深色底上用浅一档的主色，保证 active 文字可读 */
-  --fm-accent: #9aa6f0;
-  --fm-accent-soft: rgba(94, 114, 228, 0.22);
-  --fm-bg: #1e1e1e;
-  --fm-panel: #1a1a1a;
-  --fm-sidebar: #181819;
-  --fm-border: #333;
-  --fm-text: #ccc;
-  --fm-muted: #8e8e93;
-  --fm-hover: #2a2a2a;
-  /* 选中底色压深，避免与 --fm-accent 抢同一个色相 */
-  --fm-selected: rgba(94, 114, 228, 0.28);
-  --fm-danger: var(--danger, #f5365c);
-
-  box-shadow: none;
+/* 下列规则里 --fm-accent 是 color（不是背景）。不存在的类名不会命中，无副作用。 */
+html .fm-nav-heading.active,
+html .fm-nav-item.active,
+html .fm-drag-overlay,
+html .fm-upload-percent,
+html .fm-context-menu button.active,
+html .fm-about-icon,
+html .fm-about-value a,
+html .fm-settings-menu-item.active,
+html .fm-nginx-command:hover {
+  color: var(--focus-ring, #3446ab);
 }
 
-/* ---------- 圆角与控件对齐（只改观感，不改布局）---------- */
+/* ---------- 三、危险按钮：白字压 --fm-danger 不达标，背景单独指定 ---------- */
 
-/* Argon 的按钮/输入框圆角统一 0.25rem；插件内部写死 3px/4px/6px 的控件
-   这里只对齐工具按钮与下拉/搜索框，其余组件保持原样以免破坏既有布局。 */
+/* 模板 .fm-dialog-action.danger 是 background:var(--fm-danger); color:#ffffff。
+   --fm-danger 已改为文字型 token（暗色 #ffb4ab 配白字只有 1.82:1），故这里指定背景：
+   #c73850 与 Argon 暗色 --danger-bg 同值，白字 5.11:1，亮暗两模式一致。 */
+html .fm-dialog-action.danger {
+  border-color: #c73850;
+  background: #c73850;
+  color: var(--text-on-accent, #fff);
+}
+
+/* ---------- 四、插件写死的浅色：统一改映射到 Argon token ---------- */
+
+/* 这些规则原来写死浅色（如 .fm-text-content 背景 #fbfcfe、文字 #17212b），
+   Argon 暗色下会成白块。这里改成引用随模式切换的 token，亮暗两套自动成立。
+   刻意黑底的终端/媒体对话框（.fm-terminal-*、.fm-video-*、.fm-pdf-*、.fm-image-*）
+   与主题无关，不动。 */
+
+/* 状态提示条 */
+html .fm-status,
+html .fm-status.error {
+  border-color: var(--border-color, #dee2e6);
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-weak-text, #b42318);
+}
+html .fm-status.success {
+  border-color: var(--success, #2dce89);
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-strong-text, #166534);
+}
+html .fm-status.warning {
+  border-color: var(--warning, #fb6340);
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-medium-text, #805600);
+}
+
+/* 选中/拖拽相关 */
+html .fm-item.selected {
+  border-color: var(--primary, #5e72e4);
+}
+html .fm-selection-box {
+  border: 1px solid var(--primary, #5e72e4);
+  background: rgba(94, 114, 228, 0.18);
+}
+html .fm-drag-overlay {
+  background: rgba(94, 114, 228, 0.12);
+}
+html .fm-item-thumbnail-frame {
+  background: var(--surface-muted, #f6f9fc);
+}
+html .fm-upload-panel.success {
+  border-color: var(--success, #2dce89);
+}
+html .fm-upload-panel.error {
+  border-color: var(--danger-bg, #f5365c);
+}
+
+/* 对话框按钮文字（主按钮背景由 --fm-accent/--accent-fill 决定） */
+html .fm-dialog-action.primary,
+html .fm-nginx-command.primary {
+  color: var(--text-on-accent, #fff);
+}
+
+/* 设置面板 */
+html .fm-settings-control {
+  border: 1px solid var(--border-color, #dee2e6);
+  background-color: var(--surface-color, #fff);
+}
+html .fm-settings-switch-slider {
+  background: var(--surface-active, #e4e9ee);
+}
+html .fm-settings-switch input:checked + .fm-settings-switch-slider {
+  background: var(--success, #2dce89);
+}
+html .fm-nginx-status {
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-strong-text, #166534);
+}
+html .fm-nginx-install-warning {
+  color: var(--strength-medium-text, #805600);
+}
+html .fm-settings-fcm-note {
+  border: 1px solid var(--border-color, #dee2e6);
+  background: var(--surface-muted, #f6f9fc);
+}
+
+/* 文本编辑器 / 二进制查看器 / 包日志 */
+html .fm-text-editor,
+html .fm-text-content,
+html .fm-binary-view,
+html .fm-package-log {
+  background: var(--surface-color, #fff);
+  color: var(--text-color, #525f7f);
+}
+html .fm-text-gutter,
+html .fm-binary-line,
+html .fm-binary-offset {
+  background: var(--surface-inset, #f4f5f7);
+  color: var(--muted-text, #626f80);
+}
+html .fm-text-footer {
+  background: var(--surface-muted, #f6f9fc);
+}
+html .fm-binary-input {
+  background: var(--surface-color, #fff);
+}
+html .fm-binary-unit {
+  background: var(--surface-muted, #f6f9fc);
+}
+html .fm-thumbnail-progress {
+  background: var(--surface-active, #e4e9ee);
+}
+
+/* 文本提示条（注意不要碰 .fm-media-error：它有自己刻意深色的规则） */
+html .fm-text-tip {
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-medium-text, #805600);
+}
+html .fm-text-tip.readonly {
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--focus-ring, #3446ab);
+}
+html .fm-text-tip.error {
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-weak-text, #b42318);
+}
+html .fm-binary-tip {
+  background: var(--surface-muted, #f6f9fc);
+  color: var(--strength-medium-text, #805600);
+}
+
+/* ---------- 五、圆角与控件对齐（只改观感，不改布局）---------- */
+
+/* 3.2.2 控件圆角是 --radius-control（0.375rem）；只对齐工具按钮、下拉与搜索框。 */
 html .file-manager .fm-tool-button,
 html .file-manager .fm-form-select,
 html .file-manager .fm-search-input {
-  border-radius: 0.25rem;
+  border-radius: var(--radius-control, 0.375rem);
 }

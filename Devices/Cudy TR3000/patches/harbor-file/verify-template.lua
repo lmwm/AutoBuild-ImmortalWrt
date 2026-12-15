@@ -52,11 +52,9 @@ io.write("EXEC OK: 输出字节=" .. #out .. ", include 序列=" .. table.concat
 if expect == "--expect-skin" then
   local m = out:find("<!-- ARGON_SKIN -->", 1, true)
   local l = out:find("argon-skin.css", 1, true)
-  local s = out:find("data-argon-dark", 1, true)
   io.write("输出含 ARGON_SKIN 标记: " .. tostring(m ~= nil) .. "\n")
   io.write("输出含 argon-skin.css 引用: " .. tostring(l ~= nil) .. "\n")
-  io.write("输出含深色判定脚本: " .. tostring(s ~= nil) .. "\n")
-  if not (m and l and s) then
+  if not (m and l) then
     io.write("ASSERT FAIL\n")
     os.exit(1)
   end
