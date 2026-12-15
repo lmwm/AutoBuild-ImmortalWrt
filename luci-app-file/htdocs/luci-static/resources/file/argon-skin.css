@@ -1,5 +1,5 @@
 /*
- * Harbor File 的 Argon 主题适配（针对固件实际运行的 jerrykuku/luci-theme-argon 3.2.2）
+ * File 的 Argon 主题适配（针对固件实际运行的 jerrykuku/luci-theme-argon 3.2.2）
  *
  * 为什么是 3.2.2 而不是 luci feed 里的 2.4.7：
  *   Build.sh 的 add_or_keep 会克隆 jerrykuku/luci-theme-argon 的 master 并与 feeds 自带的

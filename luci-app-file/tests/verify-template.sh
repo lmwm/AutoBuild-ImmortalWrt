@@ -1,17 +1,17 @@
 #!/bin/bash
 #
-# Harbor File 应用包的「真实模板引擎 + 真实 lmo」验证脚本
+# File 应用包的「真实模板引擎 + 真实 lmo」验证脚本
 #
 # 验证对象就是本应用包自身（tests/ 的上一级目录），不是临时打补丁的副本：
 #   ../Makefile                              标准 LuCI 应用 Makefile（luci.mk）
-#   ../luasrc/view/harbor_file/index.htm     精简 UI + 注入 Argon 皮肤后的模板
-#   ../po/zh_Hans/harbor_file.po             合并后的完整中文翻译源
-#   ../root/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo  随主包安装的语言包
+#   ../luasrc/view/file/index.htm     精简 UI + 注入 Argon 皮肤后的模板
+#   ../po/zh_Hans/file.po             合并后的完整中文翻译源
+#   ../root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo  随主包安装的语言包
 #
 # 做什么：
 #   1. 从 immortalwrt/luci 固定提交拉取模板解析器与 po2lmo 的 C 源码并编译
 #   2. 检查应用包结构（标准 Makefile、luasrc/htdocs/po/root 必要文件）
-#   3. 用 po/zh_Hans/harbor_file.po 重新编译语言包，与仓库内的 lmo 逐字节比对
+#   3. 用 po/zh_Hans/file.po 重新编译语言包，与仓库内的 lmo 逐字节比对
 #   4. 用真实 LuCI 模板解析器编译并执行模板，断言：
 #      - 皮肤标记/argon-skin.css 进入输出
 #      - 侧栏/快速访问/虚拟视图痕迹全部移除，目录浏览关键代码仍在
@@ -20,7 +20,7 @@
 # 运行环境：Linux（WSL Debian 或 GitHub Actions runner），需要 bash/curl/gcc/lua5.1/make/python3/git。
 # 用法（在 WSL 中，用 Linux 路径）：
 #   bash <应用包>/tests/verify-template.sh [工作目录]
-#   默认工作目录 /tmp/harbor-verify
+#   默认工作目录 /tmp/file-verify
 #
 # 该脚本不修改应用包文件，所有中间产物放工作目录并在成功/失败后清理。
 #
@@ -29,7 +29,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$(cd "$HERE/.." && pwd)"
-WORK="${1:-/tmp/harbor-verify}"
+WORK="${1:-/tmp/file-verify}"
 LUCI_COMMIT="d6167ea0645cbd1327708d85f94824f42d0eb872"   # immortalwrt/luci, 与 v25.12.2 feed 一致
 RAW="https://raw.githubusercontent.com/immortalwrt/luci/$LUCI_COMMIT/modules/luci-lua-runtime/src"
 RAW_BASE="https://raw.githubusercontent.com/immortalwrt/luci/$LUCI_COMMIT/modules/luci-base/src"
@@ -78,12 +78,12 @@ gcc -std=gnu17 -O2 -I"$WORK/tpl" -o "$WORK/po2lmo/po2lmo" \
 ls -l "$WORK/po2lmo/po2lmo"
 
 echo "== [3/4] 检查应用包结构（标准可编译 LuCI 应用） =="
-TEMPLATE="$APP/luasrc/view/harbor_file/index.htm"
-LMO="$APP/root/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo"
-PO="$APP/po/zh_Hans/harbor_file.po"
-for f in "$APP/Makefile" "$APP/luasrc/controller/harbor_file.lua" "$TEMPLATE" "$PO" "$LMO" \
-         "$APP/htdocs/luci-static/resources/harbor_file/argon-skin.css" \
-         "$APP/htdocs/luci-static/resources/harbor_file/jquery.min.js" \
+TEMPLATE="$APP/luasrc/view/file/index.htm"
+LMO="$APP/root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo"
+PO="$APP/po/zh_Hans/file.po"
+for f in "$APP/Makefile" "$APP/luasrc/controller/file.lua" "$TEMPLATE" "$PO" "$LMO" \
+         "$APP/htdocs/luci-static/resources/file/argon-skin.css" \
+         "$APP/htdocs/luci-static/resources/file/jquery.min.js" \
          "$HERE/sdk-package.mk"; do
     [ -f "$f" ] || { echo "[ERROR] 应用包缺少文件: $f"; exit 1; }
 done
@@ -93,17 +93,17 @@ if ! grep -q '^include \$(TOPDIR)/feeds/luci/luci.mk' "$APP/Makefile"; then
     exit 1
 fi
 grep -q '^LUCI_TITLE:=' "$APP/Makefile" || { echo "[ERROR] Makefile 缺 LUCI_TITLE"; exit 1; }
-grep -q '^PKG_NAME:=luci-app-harbor-file' "$APP/Makefile" || { echo "[ERROR] Makefile 缺 PKG_NAME"; exit 1; }
+grep -q '^PKG_NAME:=luci-app-file' "$APP/Makefile" || { echo "[ERROR] Makefile 缺 PKG_NAME"; exit 1; }
 echo "[OK] 应用包结构：标准 LuCI Makefile + luasrc + htdocs + po + root"
 
 echo "== [4/4] 由 po 源重编语言包 + 真实模板引擎渲染 =="
 # 统一 LF 处理（Windows 工作区可能有 CRLF 检出，真实构建在 Linux 上是 LF）
 tr -d '\r' < "$PO" > "$WORK/merged.po"
-"$WORK/po2lmo/po2lmo" "$WORK/merged.po" "$WORK/i18n/harbor_file_bundled.zh-cn.lmo"
-if ! cmp -s "$WORK/i18n/harbor_file_bundled.zh-cn.lmo" "$LMO"; then
-    echo "[FAIL] 由 po 源重编出的 lmo 与仓库保存的 harbor_file_bundled.zh-cn.lmo 不一致"
-    echo "       改了 po 之后必须重编并更新 root/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo"
-    ls -l "$WORK/i18n/harbor_file_bundled.zh-cn.lmo" "$LMO"
+"$WORK/po2lmo/po2lmo" "$WORK/merged.po" "$WORK/i18n/file_bundled.zh-cn.lmo"
+if ! cmp -s "$WORK/i18n/file_bundled.zh-cn.lmo" "$LMO"; then
+    echo "[FAIL] 由 po 源重编出的 lmo 与仓库保存的 file_bundled.zh-cn.lmo 不一致"
+    echo "       改了 po 之后必须重编并更新 root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo"
+    ls -l "$WORK/i18n/file_bundled.zh-cn.lmo" "$LMO"
     exit 1
 fi
 echo "po2lmo 重编产物与仓库 lmo 一致 ($(wc -c < "$LMO") 字节)"

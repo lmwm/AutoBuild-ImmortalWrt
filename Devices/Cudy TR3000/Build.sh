@@ -8,7 +8,7 @@ set -e
 
 OPENWRT_DIR="$(pwd)"
 
-# 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、packages/）。
+# 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、根目录的 luci-app-file/）。
 # 必须在最前面定好，因为脚本是在 cd 进源码树之后以绝对路径调用的，不能用相对路径。
 BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -136,34 +136,34 @@ install_openclash_core() {
 
 install_openclash_core
 
-# 1.4) Harbor File：本仓库自带的完整 LuCI 应用源码（标准可编译的 luci-app 包）
+# 1.4) File（luci-app-file）：仓库根目录自带的完整 LuCI 应用源码（标准可编译的 luci-app 包）
 #
-# 源码位于 Devices/Cudy TR3000/packages/luci-app-harbor-file/：
+# 源码位于 <仓库根>/luci-app-file/：
 #   Makefile（标准 luci.mk 形式）+ luasrc/ + htdocs/ + po/zh_Hans/ + root/
-# 已内置上游 385151f 的代码与我们对它的改造：Argon 3.x 皮肤、精简 UI
+# 已内置上游 385151f 的代码与我们的改造：Argon 3.x 皮肤、精简 UI
 # （移除侧边栏/快速访问/「此设备」虚拟视图，启动直接进根目录）、完整中文翻译
-# 与随主包安装的 harbor_file_bundled.zh-cn.lmo。
-# 构建时不再从 GitHub 克隆上游、也不再打补丁；直接复制到 package/app/ 作为标准包编译。
-HARBOR_APP_SRC="$BUILD_SH_DIR/packages/luci-app-harbor-file"
-if [ ! -f "$HARBOR_APP_SRC/Makefile" ] || [ ! -f "$HARBOR_APP_SRC/luasrc/view/harbor_file/index.htm" ]; then
-    echo "[ERROR] 未找到自带的 Harbor File 应用源码: $HARBOR_APP_SRC"
+# 与随主包安装的 file_bundled.zh-cn.lmo。
+# 构建时不再从 GitHub 克隆上游、也不再打补丁；直接复制到 package/app/luci-app-file 作为标准包编译。
+FILE_APP_SRC="$(cd "$BUILD_SH_DIR/../.." && pwd)/luci-app-file"
+if [ ! -f "$FILE_APP_SRC/Makefile" ] || [ ! -f "$FILE_APP_SRC/luasrc/view/file/index.htm" ]; then
+    echo "[ERROR] 未找到自带的 File 应用源码: $FILE_APP_SRC"
     exit 1
 fi
-# 同名 feeds 链接若存在必须移除，否则 package 重名
-find "$OPENWRT_DIR/package/feeds/" -name "luci-app-harbor-file" -exec rm -rf {} + 2>/dev/null || true
-rm -rf "$OPENWRT_DIR/package/app/luci-app-harbor-file"
+# 同名 feeds 链接与旧的 harbor-file 包目录若存在要清掉，避免 package 重名或残留旧插件
+find "$OPENWRT_DIR/package/feeds/" \( -name "luci-app-file" -o -name "luci-app-harbor-file" \) -exec rm -rf {} + 2>/dev/null || true
+rm -rf "$OPENWRT_DIR/package/app/luci-app-file" "$OPENWRT_DIR/package/app/luci-app-harbor-file"
 mkdir -p "$OPENWRT_DIR/package/app"
-cp -a "$HARBOR_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-harbor-file"
-[ -f "$OPENWRT_DIR/package/app/luci-app-harbor-file/Makefile" ] || {
-    echo "[ERROR] Harbor File 应用源码复制失败"
+cp -a "$FILE_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-file"
+[ -f "$OPENWRT_DIR/package/app/luci-app-file/Makefile" ] || {
+    echo "[ERROR] File 应用源码复制失败"
     exit 1
 }
 grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
-    "$OPENWRT_DIR/package/app/luci-app-harbor-file/Makefile" || {
-    echo "[ERROR] Harbor File 的 Makefile 不是标准 LuCI 应用形式"
+    "$OPENWRT_DIR/package/app/luci-app-file/Makefile" || {
+    echo "[ERROR] File 的 Makefile 不是标准 LuCI 应用形式"
     exit 1
 }
-echo "[OK] Harbor File 本地应用源码已加入 package/app/luci-app-harbor-file（Argon 皮肤 + 精简 UI + 中文语言包）"
+echo "[OK] File 本地应用源码已加入 package/app/luci-app-file（Argon 皮肤 + 精简 UI + 中文语言包）"
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
@@ -219,7 +219,7 @@ prune_extra_themes
 # files/ 与固件根目录一一对应，合并进 base-files（其 Package/install 会 cp ./files/*），
 # 随源码树一起编译。执行时工作目录是源码树，故按脚本位置推导设备目录，
 # 并允许 DEVICE_DIR / DEVICE_FILES 覆盖；合并后逐项校验，缺失即失败。
-# BUILD_SH_DIR 已在脚本开头按位置推导（packages/ 与 files/ 定位需要它）
+# BUILD_SH_DIR 已在脚本开头按位置推导（../../luci-app-file 与 files/ 定位需要它）
 DEVICE_DIR="${DEVICE_DIR:-$BUILD_SH_DIR}"
 DEVICE_FILES="${DEVICE_FILES:-$DEVICE_DIR/files}"
 

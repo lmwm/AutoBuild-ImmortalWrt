@@ -1,4 +1,4 @@
--- 用真实 LuCI 模板解析器（C 实现 lmo/lexer，Lua 5.1）渲染 harbor-file 模板
+-- 用真实 LuCI 模板解析器（C 实现 lmo/lexer，Lua 5.1）渲染 file 模板
 -- 目的：验证构建期注入（Argon 皮肤、精简 UI）没有破坏模板语法，注入的皮肤与中文翻译进入渲染输出
 -- 运行环境：WSL Debian（lua5.1 + gcc），解析器源码取自 immortalwrt/luci d6167ea0
 --

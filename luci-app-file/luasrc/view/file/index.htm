@@ -1,7 +1,7 @@
 <%+header%>
-<!-- HARBOR_SIMPLE_UI -->
-<link rel="stylesheet" href="<%=resource%>/harbor_file/common.css">
-<script src="<%=resource%>/harbor_file/jquery.min.js"></script>
+<!-- FILE_SIMPLE_UI -->
+<link rel="stylesheet" href="<%=resource%>/file/common.css">
+<script src="<%=resource%>/file/jquery.min.js"></script>
 
 <style>
 .file-manager {
@@ -2393,8 +2393,8 @@
     height: 12px;
     margin: 0 auto;
     background-color: currentColor;
-    -webkit-mask-image: url('<%=resource%>/harbor_file/icons/close.svg');
-    mask-image: url('<%=resource%>/harbor_file/icons/close.svg');
+    -webkit-mask-image: url('<%=resource%>/file/icons/close.svg');
+    mask-image: url('<%=resource%>/file/icons/close.svg');
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     -webkit-mask-position: center;
@@ -2678,30 +2678,30 @@
 }
 </style>
 <!-- ARGON_SKIN -->
-<link rel="stylesheet" href="<%=resource%>/harbor_file/argon-skin.css">
+<link rel="stylesheet" href="<%=resource%>/file/argon-skin.css">
 
 <div class="file-manager">
     <div class="fm-toolbar">
         <button id="fm_back" class="fm-tool-button" type="button" title="<%:Back%>" aria-label="<%:Back%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/back.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/back.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_forward" class="fm-tool-button" type="button" title="<%:Forward%>" aria-label="<%:Forward%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/forward.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/forward.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_up" class="fm-tool-button" type="button" title="<%:Up%>" aria-label="<%:Up%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/up.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/up.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_refresh" class="fm-tool-button" type="button" title="<%:Refresh%>" aria-label="<%:Refresh%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/refresh.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/refresh.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_view" class="fm-tool-button" type="button" title="<%:View%>" aria-label="<%:View%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/view.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/view.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_settings" class="fm-tool-button" type="button" title="<%:Settings%>" aria-label="<%:Settings%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/settings.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/settings.svg')" aria-hidden="true"></span>
         </button>
         <button id="fm_about" class="fm-tool-button" type="button" title="<%:About%>" aria-label="<%:About%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/about.svg')" aria-hidden="true"></span>
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/about.svg')" aria-hidden="true"></span>
         </button>
         <div id="fm_address" class="fm-address"></div>
     </div>
@@ -2711,7 +2711,7 @@
             <div id="fm_status" class="fm-status"></div>
             <div id="fm_upload_panel" class="fm-upload-panel">
                 <div class="fm-upload-heading">
-                    <img src="<%=resource%>/harbor_file/icons/upload.svg" alt="">
+                    <img src="<%=resource%>/file/icons/upload.svg" alt="">
                     <div id="fm_upload_title" class="fm-upload-title">-</div>
                     <div id="fm_upload_percent" class="fm-upload-percent">0%</div>
                 </div>
@@ -2738,63 +2738,63 @@
 
 <div id="fm_item_menu" class="fm-context-menu">
     <button id="fm_menu_open" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/open.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/open.svg')" aria-hidden="true"></span>
         <span><%:Open%></span>
     </button>
     <button id="fm_menu_open_binary" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/binary.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/binary.svg')" aria-hidden="true"></span>
         <span><%:Open binary%></span>
     </button>
     <button id="fm_menu_properties" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/properties.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/properties.svg')" aria-hidden="true"></span>
         <span><%:Properties%></span>
     </button>
     <button id="fm_menu_terminal" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/terminal.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/terminal.svg')" aria-hidden="true"></span>
         <span><%:Terminal%></span>
     </button>
     <button id="fm_menu_download" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/download.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/download.svg')" aria-hidden="true"></span>
         <span><%:Download file%></span>
     </button>
     <button id="fm_menu_compress" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/archive.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/archive.svg')" aria-hidden="true"></span>
         <span><%:Compress%></span>
     </button>
     <button id="fm_menu_extract" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/open.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/open.svg')" aria-hidden="true"></span>
         <span><%:Extract%></span>
     </button>
     <button id="fm_menu_copy" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/copy.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/copy.svg')" aria-hidden="true"></span>
         <span><%:Copy%></span>
     </button>
     <button id="fm_menu_cut" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/cut.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/cut.svg')" aria-hidden="true"></span>
         <span><%:Cut%></span>
     </button>
     <button id="fm_menu_paste" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/paste.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/paste.svg')" aria-hidden="true"></span>
         <span><%:Paste%></span>
     </button>
     <button id="fm_menu_upload" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/upload.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/upload.svg')" aria-hidden="true"></span>
         <span><%:Upload files%></span>
     </button>
     <button id="fm_menu_rename" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/rename.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/rename.svg')" aria-hidden="true"></span>
         <span><%:Rename%></span>
     </button>
     <button id="fm_menu_copy_to" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/copy.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/copy.svg')" aria-hidden="true"></span>
         <span><%:Copy to%></span>
     </button>
     <button id="fm_menu_move_to" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/move.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/move.svg')" aria-hidden="true"></span>
         <span><%:Move to%></span>
     </button>
     <button id="fm_menu_delete" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/delete.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/delete.svg')" aria-hidden="true"></span>
         <span><%:Delete%></span>
     </button>
 </div>
@@ -2814,27 +2814,27 @@
         <span><%:Sort by%></span>
     </button>
     <button id="fm_menu_new_folder" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/new_folder.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/new_folder.svg')" aria-hidden="true"></span>
         <span><%:New folder%></span>
     </button>
     <button id="fm_menu_new_file" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/new_file.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/new_file.svg')" aria-hidden="true"></span>
         <span><%:New file%></span>
     </button>
     <button id="fm_menu_paste_here" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/paste.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/paste.svg')" aria-hidden="true"></span>
         <span><%:Paste%></span>
     </button>
     <button id="fm_menu_upload_here" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/upload.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/upload.svg')" aria-hidden="true"></span>
         <span><%:Upload files%></span>
     </button>
     <button id="fm_menu_terminal_here" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/terminal.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/terminal.svg')" aria-hidden="true"></span>
         <span><%:Terminal%></span>
     </button>
     <button id="fm_menu_refresh" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/refresh.svg')" aria-hidden="true"></span>
+        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/refresh.svg')" aria-hidden="true"></span>
         <span><%:Refresh%></span>
     </button>
 </div>
@@ -2908,11 +2908,11 @@
     <div class="fm-about-body">
         <div class="fm-about-brand">
             <div class="fm-about-icon" aria-hidden="true">
-                <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/about.svg')"></span>
+                <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/about.svg')"></span>
             </div>
             <div>
-                <div class="fm-about-name">Harbor File</div>
-                <div class="fm-about-subtitle"><%:Harbor File is a powerful OpenWrt file management plugin%></div>
+                <div class="fm-about-name">File</div>
+                <div class="fm-about-subtitle"><%:File is a powerful OpenWrt file management plugin%></div>
             </div>
         </div>
         <div class="fm-about-list">
@@ -2944,7 +2944,7 @@
                         <div class="fm-settings-row">
                             <div class="fm-settings-copy">
                                 <span class="fm-settings-label"><%:Default view%></span>
-                                <div class="fm-settings-desc"><%:Choose how files and folders are shown when Harbor File opens.%></div>
+                                <div class="fm-settings-desc"><%:Choose how files and folders are shown when File opens.%></div>
                             </div>
                             <div class="fm-settings-control-wrap">
                                 <select id="fm_settings_view_mode" class="fm-settings-control">
@@ -3228,7 +3228,7 @@
     <div class="fm-target-body">
         <div id="fm_target_source" class="fm-target-source">-</div>
         <div class="fm-target-toolbar">
-            <button id="fm_target_up" class="fm-target-up" type="button" aria-label="<%:Up%>"><span class="fm-target-image" style="--fm-icon:url('<%=resource%>/harbor_file/icons/up.svg')" aria-hidden="true"></span></button>
+            <button id="fm_target_up" class="fm-target-up" type="button" aria-label="<%:Up%>"><span class="fm-target-image" style="--fm-icon:url('<%=resource%>/file/icons/up.svg')" aria-hidden="true"></span></button>
             <div id="fm_target_path" class="fm-target-path">/</div>
         </div>
         <div id="fm_target_list" class="fm-target-list"></div>
@@ -3513,7 +3513,7 @@
         chmod: '<%=url("admin/local_fs/chmod")%>'
     };
     var permBits = [8,7,6, 5,4,3, 2,1,0];
-    var icon_base = '<%=resource%>/harbor_file/icons/';
+    var icon_base = '<%=resource%>/file/icons/';
     var status_duration_fast = 1500;
     var status_duration_warning = 2000;
     var status_duration_long = 3000;
@@ -5232,7 +5232,7 @@
                 state.drag_items = items;
                 if (event.dataTransfer) {
                     event.dataTransfer.effectAllowed = 'move';
-                    event.dataTransfer.setData('application/x-harbor-item', JSON.stringify({
+                    event.dataTransfer.setData('application/x-file-item', JSON.stringify({
                         path: item.path,
                         type: item.type,
                         name: item.name,
@@ -5638,7 +5638,7 @@
         }
         var raw = '';
         try {
-            raw = transfer.getData('application/x-harbor-item') || '';
+            raw = transfer.getData('application/x-file-item') || '';
         } catch (error) {
             raw = '';
         }

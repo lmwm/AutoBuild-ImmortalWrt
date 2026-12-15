@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Harbor File（本仓库 packages/luci-app-harbor-file 应用源码）的独立 SDK 打包 Makefile。
+# File（本仓库 luci-app-file 应用源码）的独立 SDK 打包 Makefile。
 #
 # 为什么不用应用包里自带的 Makefile：
 #   应用包 Makefile 是标准 LuCI 应用形式（include $(TOPDIR)/feeds/luci/luci.mk），
-#   在 OpenWrt/ImmortalWrt 完整源码树里可直接 `make package/luci-app-harbor-file/compile`；
+#   在 OpenWrt/ImmortalWrt 完整源码树里可直接 `make package/luci-app-file/compile`；
 #   但独立 SDK 不带 feeds、没有 luci.mk。这里改用标准 include/package.mk 并复刻 luci.mk 的
 #   安装规则（luasrc → /usr/lib/lua/luci、htdocs → /www、root → /），产物是标准 .apk。
 #
 # 用法（WSL Debian）：
-#   应用包整份源码 → $SDK/package/harbor/src/（含 luasrc、htdocs、root、po）
-#   本文件 → $SDK/package/harbor/Makefile
-#   cd $SDK && make package/harbor/compile
-#   产物：bin/packages/aarch64_cortex-a53/base/luci-app-harbor-file-1.0-r4.apk
+#   应用包整份源码 → $SDK/package/file/src/（含 luasrc、htdocs、root、po）
+#   本文件 → $SDK/package/file/Makefile
+#   cd $SDK && make package/file/compile
+#   产物：bin/packages/aarch64_cortex-a53/base/luci-app-file-1.0-r4.apk
 
 include $(TOPDIR)/rules.mk
 
-PKG_NAME:=luci-app-harbor-file
+PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
 PKG_RELEASE:=4
 PKG_LICENSE:=MIT
@@ -30,13 +30,13 @@ define Package/$(PKG_NAME)
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=LuCI app for Harbor File (Argon skin, simplified UI, zh-cn bundled)
+  TITLE:=LuCI app for File (Argon skin, simplified UI, zh-cn bundled)
   DEPENDS:=+luci-compat +luci-lua-runtime
   PKGARCH:=all
 endef
 
 define Package/$(PKG_NAME)/description
-  Harbor File file manager for LuCI: simplified directory-only UI (sidebar and quick access removed), Argon skin, bundled zh-cn catalog.
+  File file manager for LuCI: simplified directory-only UI (sidebar and quick access removed), Argon skin, bundled zh-cn catalog.
 endef
 
 define Build/Prepare

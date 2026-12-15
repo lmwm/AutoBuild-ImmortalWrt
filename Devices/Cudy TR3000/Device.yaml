@@ -40,13 +40,13 @@ enable:
   - luci-mod-dashboard
   - luci-app-argon-config
 
-  # Harbor File 文件管理（2026-12-14 从 disable 段移入）
-  # 完整 LuCI 应用源码在 Devices/Cudy TR3000/packages/luci-app-harbor-file/
+  # File 文件管理（原 Harbor File；2026-12-14 从 disable 段移入，2026-12-15 改名 luci-app-file）
+  # 完整 LuCI 应用源码在仓库根目录 luci-app-file/
   # （标准 Makefile + luasrc/htdocs/po/root，可直接放进 OpenWrt 源码树编译）；
   # 已内置 Argon 皮肤、精简 UI（无侧栏/快速访问）与中文语言包，Build.sh 直接复制到
-  # package/app/ 编译，不再克隆上游、不再构建期打补丁。
-  # 中文已内置，无需再启用 luci-i18n-harbor-file-zh-cn（避免同名 lmo 文件冲突）。
-  - luci-app-harbor-file
+  # package/app/luci-app-file 编译，不再克隆上游、不再构建期打补丁。
+  # 中文已内置，无需再启用 luci-i18n-file-zh-cn（避免同名 lmo 文件冲突）。
+  - luci-app-file
 
   # 网络工具
   - etherwake

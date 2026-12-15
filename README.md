@@ -368,36 +368,36 @@ collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依�
 - `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
 - `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
 
-#### Harbor File 文件管理插件（仓库内自带完整可编译 LuCI 应用）
+#### File 文件管理插件（仓库根目录自带完整可编译 LuCI 应用）
 
-从 2026-12-15 晚起，`luci-app-harbor-file` 不再依赖上游克隆 + 构建期补丁，而是以**完整应用源码**随本仓库维护，位置：
-
-`Devices/Cudy TR3000/packages/luci-app-harbor-file/`
+从 2026-12-15 晚起，插件改名为 `file`（包名 `luci-app-file`，上游 `destan19/luci-app-harbor-file`），不再依赖上游克隆 + 构建期补丁，而是以**完整应用源码**放在仓库根目录 `luci-app-file/`：
 
 ```
-luci-app-harbor-file/
+luci-app-file/
 ├── Makefile                    # 标准 LuCI 应用：include $(TOPDIR)/feeds/luci/luci.mk，PKG_RELEASE:=4
-├── luasrc/controller/harbor_file.lua
-├── luasrc/view/harbor_file/index.htm        # 已内置精简 UI + Argon 皮肤 link
-├── htdocs/luci-static/resources/harbor_file/  # 原资源 + argon-skin.css
-├── po/zh_Hans/harbor_file.po   # 上游 290 条 + 补充 5 条（已合并）
-├── root/usr/lib/lua/luci/i18n/harbor_file_bundled.zh-cn.lmo  # 编译产物，随主包安装
+├── luasrc/controller/file.lua
+├── luasrc/view/file/index.htm               # 已内置精简 UI + Argon 皮肤 link
+├── htdocs/luci-static/resources/file/       # 原资源 + argon-skin.css
+├── po/zh_Hans/file.po                       # 上游 290 条 + 补充 5 条（已合并）
+├── root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo  # 编译产物，随主包安装
+├── root/etc/config/file                     # UCI 默认配置
 ├── LICENSE / README.md
 └── tests/verify-template.sh、tests/verify-template.lua、tests/sdk-package.mk
 ```
 
 **怎么编译**：
 
-- 完整 OpenWrt/ImmortalWrt 源码树：把该目录放到源码树 `package/` 下，按标准 LuCI 应用执行 `make package/luci-app-harbor-file/compile V=s`。`Build.sh` 的 `1.4)` 段就是把这份源码用 `cp -a` 复制到 `package/app/luci-app-harbor-file`（同时清掉同名 feeds 链接）——**不再从 GitHub 克隆，也不再运行补丁脚本**。
-- 独立 SDK（不带 feeds/luci.mk）：用 `tests/sdk-package.mk` 作为 `package/harbor/Makefile`，应用整包作为 `package/harbor/src`，`make package/harbor/compile`。本次 r4 apk 就是这样编出来的。
+- 完整 OpenWrt/ImmortalWrt 源码树：把 `luci-app-file/` 放到源码树 `package/` 下，按标准 LuCI 应用执行 `make package/luci-app-file/compile V=s`。`Build.sh` 的 `1.4)` 段就是把这份源码用 `cp -a` 复制到 `package/app/luci-app-file`（同时清掉同名 feeds 链接与旧 `luci-app-harbor-file` 目录）——**不再从 GitHub 克隆，也不再运行补丁脚本**。
+- 独立 SDK（不带 feeds/luci.mk）：用 `tests/sdk-package.mk` 作为 `package/file/Makefile`，应用整包作为 `package/file/src`，`make package/file/compile`。
 
 **已内置的改造**：
 
 - **Argon 3.x 皮肤**：`argon-skin.css` 把 `--fm-*` 映射到 Argon 3.x 的 `--surface-color` / `--text-strong` / `--focus-ring` 等 token（明暗由 Argon 自己切换，皮肤不写暗色值）；模板 `</style>` 后带 `<link ... argon-skin.css>`。
 - **精简 UI**：模板已移除侧栏 DOM/CSS/JS、`quick_access` 与 `this_pc` 两个虚拟视图及 `navigation` 调用，只保留目录浏览；启动直接打开 `/`，面包屑从「系统磁盘」开始，根目录时「上一级」置灰；主目录设置说明改为缩略图缓存说明。
-- **中文界面**：`po/zh_Hans/harbor_file.po` 已补齐上游缺的 4 条（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条；`harbor_file_bundled.zh-cn.lmo` 由该 po 经 luci 的 `po2lmo` 编译，随主包安装到 `/usr/lib/lua/luci/i18n/`（独立文件名，避免与 `luci-i18n-harbor-file-zh-cn` 包的同名文件冲突；中文已内置，无需启用该 i18n 包）。
+- **改名为 file**：controller 模块 `luci.controller.file`、模板 `view/file/index.htm`、静态资源 `/luci-static/resources/file/`、UCI `/etc/config/file`、路由 `admin/system/file`（别名 `admin/file`，FanchmWrt 的入口为 `admin/fwx_file`）；菜单与「关于」显示名均改为 File。
+- **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺的 4 条（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条，并加入改名后的显示文案；`file_bundled.zh-cn.lmo` 由该 po 经 luci 的 `po2lmo` 编译，随主包安装到 `/usr/lib/lua/luci/i18n/`（独立文件名，避免与 `luci-i18n-file-zh-cn` 包的同名文件冲突；中文已内置，无需启用该 i18n 包）。
 
-**验证**：`bash Devices/Cudy TR3000/packages/luci-app-harbor-file/tests/verify-template.sh`（WSL Debian；依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`）。脚本用真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 从 po 重编 lmo 与仓库逐字节比对，并断言皮肤/精简/中文。实测与结果见 `Guides/HARBOR_FILE_DEV.md` §6.8–6.9。
+**验证**：`bash luci-app-file/tests/verify-template.sh`（WSL Debian；依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`）。脚本用真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 从 po 重编 lmo 与仓库逐字节比对，并断言皮肤/精简/中文。实测与结果见 `Guides/HARBOR_FILE_DEV.md` §6.8–6.10。
 
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 

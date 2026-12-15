@@ -1,4 +1,4 @@
-module("luci.controller.harbor_file", package.seeall)
+module("luci.controller.file", package.seeall)
 
 local unpack = table.unpack or unpack
 _ = require("luci.i18n").translate
@@ -90,12 +90,12 @@ local package_ext_map = {
     }
 }
 
-local harbor_log_file = "/tmp/log/harbor_file.log"
-local harbor_debug_log = os.getenv("HARBOR_FILE_DEBUG") == "1"
+local file_log_file = "/tmp/log/file.log"
+local file_debug_log = os.getenv("FILE_DEBUG") == "1"
 
 archive = {
-    state_file = "/tmp/harbor_file_archive_state.json",
-    log_file = harbor_log_file,
+    state_file = "/tmp/file_archive_state.json",
+    log_file = file_log_file,
     log_limit = 131072,
     create_formats = {
         ["tar.gz"] = { extension = ".tar.gz", command = "tar", title = "TAR.GZ" }
@@ -136,12 +136,12 @@ local max_binary_read_size = max_binary_read_kb * 1024
 local operation_space_ratio = 0.05
 local thumbnail_memory_margin = 20 * 1024
 local insufficient_space_message = "available space is less than 5% of the current partition, operation is not allowed"
-local package_install_state_file = "/tmp/harbor_file_package_install_state.json"
-local package_install_log_file = harbor_log_file
-local preferences_log_file = harbor_log_file
+local package_install_state_file = "/tmp/file_package_install_state.json"
+local package_install_log_file = file_log_file
+local preferences_log_file = file_log_file
 local package_install_log_limit = 131072
-local thumbnail_task_state_file = "/tmp/harbor_file_thumbnail_state.json"
-local thumbnail_task_log_file = harbor_log_file
+local thumbnail_task_state_file = "/tmp/file_thumbnail_state.json"
+local thumbnail_task_log_file = file_log_file
 local thumbnail_task_log_limit = 65536
 local thumbnail_size = 128
 local thumbnail_cache_version = "contain-v2"
@@ -233,10 +233,10 @@ local is_hidden_file_name
 function index()
 	local nixio_fs = require "nixio.fs"
     if nixio_fs.access("/etc/fwx_release") then
-        entry({"admin", "fwx_harbor_file"}, template("harbor_file/index"), _("File management"), 16).dependent = true
+        entry({"admin", "fwx_file"}, template("file/index"), _("File management"), 16).dependent = true
     else
-        entry({"admin", "harbor_file"}, alias("admin", "system", "harbor_file"), nil).leaf = true
-        entry({"admin", "system", "harbor_file"}, template("harbor_file/index"), _("Harbor File"), 90).dependent = true
+        entry({"admin", "file"}, alias("admin", "system", "file"), nil).leaf = true
+        entry({"admin", "system", "file"}, template("file/index"), _("File"), 90).dependent = true
     end
     entry({"admin", "local_fs", "navigation"}, call("api_navigation"), nil).leaf = true
     entry({"admin", "local_fs", "terminal_info"}, call("api_terminal_info"), nil).leaf = true
@@ -338,7 +338,7 @@ end
 
 local function hb_log(log_path, message)
     local nixio_fs = require "nixio.fs"
-    log_path = harbor_log_file
+    log_path = file_log_file
     if not nixio_fs.stat("/tmp/log") then
         nixio_fs.mkdir("/tmp/log")
     end
@@ -355,7 +355,7 @@ local function hb_log(log_path, message)
 end
 
 local function preference_log(message)
-    if harbor_debug_log then
+    if file_debug_log then
         hb_log(preferences_log_file, clean_log_value(message))
     end
 end
@@ -372,7 +372,7 @@ end
 
 local function read_log_file(path, limit)
     local nixio_fs = require "nixio.fs"
-    path = harbor_log_file
+    path = file_log_file
     return truncate_log_text(nixio_fs.readfile(path) or "", limit or package_install_log_limit)
 end
 
@@ -554,15 +554,15 @@ end
 
 local function ensure_preference_section(uci)
     uci = uci or require("luci.model.uci").cursor()
-    if uci:get("harbor_file", "main") == nil then
-        uci:section("harbor_file", "settings", "main", {})
+    if uci:get("file", "main") == nil then
+        uci:section("file", "settings", "main", {})
     end
 end
 
 local function read_preference_value(option)
     local uci = require("luci.model.uci").cursor()
     local ok, value = pcall(function()
-        return uci:get("harbor_file", "main", option)
+        return uci:get("file", "main", option)
     end)
     return ok and value or nil
 end
@@ -738,12 +738,12 @@ end
 local function save_basic_preferences(view_mode, allow_system_operations, show_hidden_files, home_dir, enable_thumbnails)
     local uci = require("luci.model.uci").cursor()
     ensure_preference_section(uci)
-    uci:set("harbor_file", "main", "view_mode", tostring(view_mode))
-    uci:set("harbor_file", "main", "allow_system_operations", tostring(allow_system_operations))
-    uci:set("harbor_file", "main", "show_hidden_files", tostring(show_hidden_files))
-    uci:set("harbor_file", "main", "home_dir", normalize_home_dir(home_dir))
-    uci:set("harbor_file", "main", "enable_thumbnails", tostring(enable_thumbnails))
-    return uci:commit("harbor_file")
+    uci:set("file", "main", "view_mode", tostring(view_mode))
+    uci:set("file", "main", "allow_system_operations", tostring(allow_system_operations))
+    uci:set("file", "main", "show_hidden_files", tostring(show_hidden_files))
+    uci:set("file", "main", "home_dir", normalize_home_dir(home_dir))
+    uci:set("file", "main", "enable_thumbnails", tostring(enable_thumbnails))
+    return uci:commit("file")
 end
 
 local function is_system_path(path)
@@ -1134,7 +1134,7 @@ end
 
 local function backup_config_file(path, content)
     local nixio_fs = require "nixio.fs"
-    local backup_path = path .. ".harbor_file.bak"
+    local backup_path = path .. ".file.bak"
     if not nixio_fs.writefile(backup_path, content) then
         return nil
     end
@@ -1333,18 +1333,18 @@ local function save_nginx_configuration(target)
 end
 
 local function run_logged_command(executable, args, log_path)
-    log_path = harbor_log_file
+    log_path = file_log_file
     local command = "mkdir -p /tmp/log; " .. command_to_shell(executable, args) .. " >> " .. shell_quote(log_path) .. " 2>&1"
     return parse_execute_result(os.execute(command))
 end
 
 function archive.run_shell(command, log_path)
-    log_path = harbor_log_file
+    log_path = file_log_file
     return parse_execute_result(os.execute("mkdir -p /tmp/log; ( " .. tostring(command or "") .. " ) >> " .. shell_quote(log_path) .. " 2>&1"))
 end
 
 local function activate_nginx_web_server(log_path)
-    log_path = harbor_log_file
+    log_path = file_log_file
     local command = table.concat({
         "if [ -x /etc/init.d/uhttpd ]; then /etc/init.d/uhttpd disable; /etc/init.d/uhttpd stop; fi",
         "/etc/init.d/uwsgi enable",
@@ -2066,7 +2066,7 @@ local function cleanup_stale_uploads(dir)
     end
     local now = os.time()
     for name in iterator do
-        if name:sub(1, 15) == ".harbor-upload-" then
+        if name:sub(1, 15) == ".file-upload-" then
             local path = join_path(dir, name)
             local stat = nixio_fs.stat(path)
             if stat and stat.type == "reg" and now - (stat.mtime or 0) > 120 then
@@ -2287,7 +2287,7 @@ end
 
 function api_preferences()
     local preferences = read_preferences()
-    if harbor_debug_log then
+    if file_debug_log then
         preference_log("api_preferences start")
         preference_log("base view_mode=" .. tostring(preferences.view_mode) ..
             " home_dir=" .. tostring(preferences.home_dir) ..
@@ -2296,7 +2296,7 @@ function api_preferences()
             " enable_thumbnails=" .. tostring(preferences.enable_thumbnails))
     end
     local nginx_preferences = read_nginx_preferences()
-    if harbor_debug_log then
+    if file_debug_log then
         preference_log("nginx template=" .. tostring(nginx_template_file) ..
             " available=" .. tostring(nginx_preferences.nginx_config_available) ..
             " uwsgi_request_buffering=" .. tostring(nginx_preferences.uwsgi_request_buffering) ..
@@ -2306,7 +2306,7 @@ function api_preferences()
         preferences[key] = value
     end
     local uwsgi_preferences = read_uwsgi_preferences()
-    if harbor_debug_log then
+    if file_debug_log then
         preference_log("uwsgi config=" .. tostring(uwsgi_config_file) ..
             " available=" .. tostring(uwsgi_preferences.uwsgi_config_available) ..
             " reload-on-as=" .. tostring(uwsgi_preferences["reload-on-as"]) ..
@@ -2322,7 +2322,7 @@ function api_preferences()
         preferences[key] = value
     end
     local uhttpd_preferences = read_uhttpd_preferences()
-    if harbor_debug_log then
+    if file_debug_log then
         preference_log("uhttpd config available=" .. tostring(uhttpd_preferences.uhttpd_config_available) ..
             " script_timeout=" .. tostring(uhttpd_preferences.uhttpd_script_timeout) ..
             " network_timeout=" .. tostring(uhttpd_preferences.uhttpd_network_timeout))
@@ -2333,7 +2333,7 @@ function api_preferences()
     preferences.web_server = detect_web_server()
     preferences.nginx_running = preferences.web_server == "nginx"
     preferences.fcm = is_fanchmwrt_system()
-    if harbor_debug_log then
+    if file_debug_log then
         preference_log("detected web_server=" .. tostring(preferences.web_server) ..
             " nginx_running=" .. tostring(preferences.nginx_running) ..
             " fcm=" .. tostring(preferences.fcm))
@@ -3921,7 +3921,7 @@ local function write_text_atomic(path, content, source_stat)
     local parent = parent_path(path)
     local temp_path = join_path(
         parent,
-        "." .. file_name .. ".harbor_file_tmp_" ..
+        "." .. file_name .. ".file_tmp_" ..
             tostring(math.floor(video_now_ms() or 0)) .. "_" .. tostring(math.floor(os.time() % 100000))
     )
     local fd, open_err = io.open(temp_path, "wb")
@@ -4849,7 +4849,7 @@ local function start_upload_file(state, meta)
     end
 
     local token = tostring({}):gsub("[^%w]", "")
-    local temp_path = join_path(state.target_dir, ".harbor-upload-" .. tostring(os.time()) .. "-" .. token)
+    local temp_path = join_path(state.target_dir, ".file-upload-" .. tostring(os.time()) .. "-" .. token)
     local fd = io.open(temp_path, "wb")
     if not fd then
         fail_upload(state, 500, "create temporary file failed")
