@@ -13,19 +13,28 @@
   - CPU 占用超过阈值（默认 80%）时重启；
   - relay 模式下 WAN 设备 `proxy_ndp` 不为 1 时重启。
 - 支持手动「立即修复」与 procd 守护的自动检查。
-- 入口在 LuCI「服务」分类：`服务 -> IPv6 修复`。
-- **IPv6 防火墙规则**：在「服务 -> IPv6 防火墙」中按设备 MAC 添加/删除放行规则：
+- 入口在 LuCI「服务」分类：`服务 -> IPv6 修复`，两个功能用**顶部标签**区分。
+- **IPv6 防火墙规则**：在同一页面「IPv6 防火墙」标签下按设备 MAC 添加/删除放行规则：
   - 入站：`wan -> lan`，`family ipv6`，`dest_ip` 自动取该 MAC 当前全球 IPv6 地址；
   - 出站：`lan -> wan`，`family ipv6`，按 `src_mac` 匹配该设备；
   - 设备地址变化后可由 watchdog 或「全部同步」自动更新。
+  - 添加时可用「从设备列表选择」下拉快速选设备，MAC 与名称自动填入。
+
+## 运行模式（事件驱动，默认不轮询）
+
+- `ipv6fix monitor` 是默认服务：每 `interval` 秒**只读取**一次 WAN IPv6 与 `proxy_ndp` 状态，
+  **状态未变化时不写日志、不做任何改动**；只有状态翻转（如 WAN IPv6 丢失、`proxy_ndp` 变 0）
+  才触发一次修复。
+- 健康轮次不产生日志，日志只记录实际修复动作和状态翻转。
+- 日志按 `log_max_kb` 截断、保留 `log_keep` 份；`log_max_kb=0` 可完全关闭日志。
+- hotplug 脚本仍会在 WAN 区域接口 `ifup` 时触发一次检查。
 
 ## 文件
 
 | 路径 | 作用 |
 |---|---|
 | `luasrc/controller/ipv6fix.lua` | LuCI 菜单与 status/repair/save 接口 |
-| `luasrc/view/ipv6fix/index.htm` | 页面 |
-| `luasrc/view/ipv6fix/firewall.htm` | MAC 防火墙规则页面 |
+| `luasrc/view/ipv6fix/index.htm` | 页面（顶部标签：修复 / 防火墙） |
 | `root/usr/sbin/ipv6fix` | 修复脚本（核心逻辑） |
 | `root/etc/init.d/ipv6fix` | procd 服务，运行 watchdog |
 | `root/etc/hotplug.d/iface/90-ipv6fix` | WAN 区域接口 ifup 后触发修复 |
@@ -41,6 +50,8 @@
 - `wan_retry`：WAN 接口 `ifup` 冷却秒数（默认 `300`）
 - `cpu_threshold`：`odhcpd` CPU 百分比阈值（默认 `80`）
 - `wan_zone`： firewall 区域名（默认 `wan`）
+- `log_max_kb`：单个日志文件上限 KB（默认 `256`，`0` = 关闭日志）
+- `log_keep`：保留的旧日志份数（默认 `1`）
 
 防火墙设备规则存放在 `/etc/config/ipv6fix` 的 `config device` 段；
 对应的 fw4 规则以 `ipv6fix_<mac>_in` / `ipv6fix_<mac>_out` 命名。

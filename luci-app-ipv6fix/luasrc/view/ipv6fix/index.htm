@@ -2,7 +2,7 @@
 
 <style>
 .ipv6fix-page {
-	max-width: 1080px;
+	max-width: 1100px;
 	margin: 0 auto;
 	padding: 4px 0 24px;
 }
@@ -18,8 +18,8 @@
 
 .ipv6fix-card h2,
 .ipv6fix-card h3 {
-	margin: 0 0 12px;
 	color: #17212b;
+	margin: 0 0 12px;
 }
 
 .ipv6fix-card h2 {
@@ -54,10 +54,52 @@
 	color: #c33b3b;
 }
 
+/* 顶部标签页 */
+.ipv6fix-tabs {
+	border-bottom: 1px solid #dfe6ee;
+	display: flex;
+	gap: 2px;
+	margin: 0 0 16px;
+	padding: 0;
+}
+
+.ipv6fix-tab {
+	background: transparent;
+	border: 1px solid transparent;
+	border-bottom: none;
+	border-radius: 8px 8px 0 0;
+	color: #667483;
+	cursor: pointer;
+	font-size: 14px;
+	font-weight: 600;
+	padding: 10px 20px;
+	position: relative;
+	top: 1px;
+}
+
+.ipv6fix-tab:hover {
+	background: #f4f7fb;
+	color: #17212b;
+}
+
+.ipv6fix-tab.active {
+	background: #fff;
+	border-color: #dfe6ee;
+	color: #2878d4;
+}
+
+.ipv6fix-pane {
+	display: none;
+}
+
+.ipv6fix-pane.active {
+	display: block;
+}
+
 .ipv6fix-grid {
 	display: grid;
-	grid-template-columns: 150px minmax(0, 1fr);
 	gap: 9px 16px;
+	grid-template-columns: 150px minmax(0, 1fr);
 	font-size: 14px;
 	line-height: 1.5;
 }
@@ -89,16 +131,17 @@
 }
 
 .ipv6fix-form {
-	display: grid;
-	grid-template-columns: 180px minmax(0, 1fr);
-	gap: 10px 16px;
 	align-items: center;
+	display: grid;
+	gap: 10px 16px;
+	grid-template-columns: 190px minmax(0, 1fr);
 	font-size: 14px;
 }
 
 .ipv6fix-form input[type="number"],
-.ipv6fix-form input[type="text"] {
-	max-width: 320px;
+.ipv6fix-form input[type="text"],
+.ipv6fix-form select {
+	max-width: 340px;
 	width: 100%;
 }
 
@@ -116,11 +159,65 @@
 	font-size: 12px;
 	line-height: 1.55;
 	margin: 0;
-	max-height: 280px;
+	max-height: 300px;
 	overflow: auto;
 	padding: 10px;
 	white-space: pre-wrap;
 	word-break: break-all;
+}
+
+/* 防火墙表格 */
+.ipv6fix-table-wrap {
+	overflow-x: auto;
+}
+
+.ipv6fix-table {
+	border-collapse: collapse;
+	font-size: 13px;
+	width: 100%;
+}
+
+.ipv6fix-table th,
+.ipv6fix-table td {
+	border-bottom: 1px solid #e5ebf1;
+	padding: 9px 8px;
+	text-align: left;
+	vertical-align: top;
+}
+
+.ipv6fix-table th {
+	background: #f7f9fb;
+	color: #667483;
+	font-weight: 600;
+}
+
+.ipv6fix-table td {
+	word-break: break-all;
+}
+
+.ipv6fix-state-ok {
+	color: #1c7c45;
+	font-weight: 600;
+}
+
+.ipv6fix-state-off {
+	color: #a66a16;
+}
+
+.ipv6fix-warning {
+	background: #fff5e5;
+	border: 1px solid #f2d39b;
+	border-radius: 6px;
+	color: #8a5a16;
+	display: none;
+	font-size: 13px;
+	line-height: 1.6;
+	margin-bottom: 14px;
+	padding: 9px 11px;
+}
+
+.ipv6fix-warning.show {
+	display: block;
 }
 
 [data-darkmode="true"] .ipv6fix-card {
@@ -145,6 +242,35 @@
 	color: #dce8f5;
 }
 
+[data-darkmode="true"] .ipv6fix-tabs {
+	border-color: #344353;
+}
+
+[data-darkmode="true"] .ipv6fix-tab {
+	color: #9eb0c1;
+}
+
+[data-darkmode="true"] .ipv6fix-tab:hover {
+	background: #243242;
+	color: #edf4fb;
+}
+
+[data-darkmode="true"] .ipv6fix-tab.active {
+	background: #18212b;
+	border-color: #344353;
+	color: #62a9f3;
+}
+
+[data-darkmode="true"] .ipv6fix-table th {
+	background: #111820;
+	color: #9eb0c1;
+}
+
+[data-darkmode="true"] .ipv6fix-table th,
+[data-darkmode="true"] .ipv6fix-table td {
+	border-color: #344353;
+}
+
 @media (max-width: 700px) {
 	.ipv6fix-card {
 		padding: 14px;
@@ -152,102 +278,173 @@
 
 	.ipv6fix-grid,
 	.ipv6fix-form {
-		grid-template-columns: 1fr;
 		gap: 4px;
+		grid-template-columns: 1fr;
 	}
 
 	.ipv6fix-form .ipv6fix-label {
 		margin-top: 8px;
 	}
+
+	.ipv6fix-tab {
+		padding: 9px 12px;
+	}
 }
 </style>
 
 <div class="ipv6fix-page">
-	<div class="ipv6fix-card">
-		<h2>IPv6 修复</h2>
-		<p class="ipv6fix-hint">
-			从防火墙 <code>wan</code> 区域解析 WAN 网络，检查 IPv6 接口与 odhcpd。
-			自动修复会执行 ifup 或重启 odhcpd，IPv6 会短暂中断，IPv4 不受影响。
-		</p>
-		<div class="ipv6fix-toolbar">
-			<button id="btn-refresh" class="cbi-button cbi-button-neutral" type="button">刷新状态</button>
-			<button id="btn-repair" class="cbi-button cbi-button-apply" type="button">立即修复</button>
-			<a class="cbi-button cbi-button-neutral" href="<%=url("admin/services/ipv6fix_firewall")%>">IPv6 防火墙</a>
-			<span id="msg" class="ipv6fix-msg"></span>
+	<div class="ipv6fix-tabs">
+		<button class="ipv6fix-tab active" type="button" data-pane="repair">IPv6 修复</button>
+		<button class="ipv6fix-tab" type="button" data-pane="firewall">IPv6 防火墙</button>
+	</div>
+
+	<!-- ==================== 标签 1：IPv6 修复 ==================== -->
+	<div id="pane-repair" class="ipv6fix-pane active">
+		<div class="ipv6fix-card">
+			<h2>IPv6 修复</h2>
+			<p class="ipv6fix-hint">
+				从防火墙 <code>wan</code> 区域解析 WAN 网络，检查 IPv6 接口与 odhcpd。
+				默认事件驱动：仅在 WAN IPv6 或 proxy_ndp 状态发生变化时修复，健康时不写日志。
+			</p>
+			<div class="ipv6fix-toolbar">
+				<button id="btn-refresh" class="cbi-button cbi-button-neutral" type="button">刷新状态</button>
+				<button id="btn-repair" class="cbi-button cbi-button-apply" type="button">立即修复</button>
+				<span id="msg" class="ipv6fix-msg"></span>
+			</div>
+		</div>
+
+		<div class="ipv6fix-card">
+			<h3>当前状态</h3>
+			<div class="ipv6fix-grid">
+				<div class="ipv6fix-label">健康状态</div>
+				<div class="ipv6fix-value"><span id="status-health" class="ipv6fix-badge bad">未知</span></div>
+
+				<div class="ipv6fix-label">检查时间</div>
+				<div id="status-time" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">WAN 区域</div>
+				<div id="status-zone" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">WAN 网络</div>
+				<div id="status-networks" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">WAN 设备</div>
+				<div id="status-devices" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">WAN IPv6</div>
+				<div id="status-ipv6" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">proxy_ndp</div>
+				<div id="status-proxy" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">odhcpd</div>
+				<div id="status-odhcpd" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">异常项</div>
+				<div id="status-issues" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">上次修复</div>
+				<div id="status-last" class="ipv6fix-value">-</div>
+
+				<div class="ipv6fix-label">上次结果</div>
+				<div id="status-result" class="ipv6fix-value">-</div>
+			</div>
+		</div>
+
+		<div class="ipv6fix-card">
+			<h3>修复设置</h3>
+			<div class="ipv6fix-form">
+				<div class="ipv6fix-label">启用自动修复</div>
+				<div class="ipv6fix-check">
+					<input id="enabled" type="checkbox">
+					<span>事件驱动，仅在状态翻转时动作</span>
+				</div>
+
+				<label class="ipv6fix-label" for="interval">状态检查间隔（秒）</label>
+				<input id="interval" type="number" min="10" max="3600" step="1">
+
+				<label class="ipv6fix-label" for="cooldown">odhcpd 修复冷却（秒）</label>
+				<input id="cooldown" type="number" min="30" max="86400" step="1">
+
+				<label class="ipv6fix-label" for="wan_retry">WAN ifup 冷却（秒）</label>
+				<input id="wan_retry" type="number" min="30" max="86400" step="1">
+
+				<label class="ipv6fix-label" for="cpu_threshold">odhcpd CPU 阈值（%）</label>
+				<input id="cpu_threshold" type="number" min="10" max="100" step="1">
+
+				<label class="ipv6fix-label" for="wan_zone">防火墙 WAN 区域名</label>
+				<input id="wan_zone" type="text" maxlength="32">
+
+				<label class="ipv6fix-label" for="log_max_kb">日志上限（KB，0=关闭）</label>
+				<input id="log_max_kb" type="number" min="0" max="10240" step="1">
+
+				<label class="ipv6fix-label" for="log_keep">保留旧日志份数</label>
+				<input id="log_keep" type="number" min="0" max="5" step="1">
+			</div>
+			<div class="ipv6fix-toolbar">
+				<button id="btn-save" class="cbi-button cbi-button-apply" type="button">保存设置</button>
+				<span id="save-msg" class="ipv6fix-msg"></span>
+			</div>
+		</div>
+
+		<div class="ipv6fix-card">
+			<h3>最近日志</h3>
+			<p class="ipv6fix-hint">健康轮次不写日志；仅记录实际修复动作与状态翻转。</p>
+			<pre id="log" class="ipv6fix-pre">-</pre>
 		</div>
 	</div>
 
-	<div class="ipv6fix-card">
-		<h3>当前状态</h3>
-		<div class="ipv6fix-grid">
-			<div class="ipv6fix-label">健康状态</div>
-			<div class="ipv6fix-value"><span id="status-health" class="ipv6fix-badge bad">未知</span></div>
+	<!-- ==================== 标签 2：IPv6 防火墙 ==================== -->
+	<div id="pane-firewall" class="ipv6fix-pane">
+		<div class="ipv6fix-card">
+			<h2>IPv6 防火墙规则</h2>
+			<p class="ipv6fix-hint">
+				按下游设备 MAC 管理 IPv6 入站/出站放行。入站地址自动取自当前 LAN 邻居表；
+				前缀或地址变化后，状态翻转时会自动重新同步，也可点「全部同步」。
+			</p>
+			<div id="global-warning" class="ipv6fix-warning"></div>
 
-			<div class="ipv6fix-label">检查时间</div>
-			<div id="status-time" class="ipv6fix-value">-</div>
+			<div class="ipv6fix-form" style="margin-top: 12px;">
+				<label class="ipv6fix-label" for="pick-host">从设备列表选择</label>
+				<select id="pick-host">
+					<option value="">— 手动输入 MAC —</option>
+				</select>
 
-			<div class="ipv6fix-label">WAN 区域</div>
-			<div id="status-zone" class="ipv6fix-value">-</div>
+				<label class="ipv6fix-label" for="new-mac">设备 MAC</label>
+				<input id="new-mac" type="text" placeholder="如 7C:83:34:B7:CA:26" maxlength="32">
 
-			<div class="ipv6fix-label">WAN 网络</div>
-			<div id="status-networks" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">WAN 设备</div>
-			<div id="status-devices" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">WAN IPv6</div>
-			<div id="status-ipv6" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">proxy_ndp</div>
-			<div id="status-proxy" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">odhcpd</div>
-			<div id="status-odhcpd" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">异常项</div>
-			<div id="status-issues" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">上次修复</div>
-			<div id="status-last" class="ipv6fix-value">-</div>
-
-			<div class="ipv6fix-label">上次结果</div>
-			<div id="status-result" class="ipv6fix-value">-</div>
-		</div>
-	</div>
-
-	<div class="ipv6fix-card">
-		<h3>自动修复设置</h3>
-		<div class="ipv6fix-form">
-			<div class="ipv6fix-label">启用自动修复</div>
-			<div class="ipv6fix-check">
-				<input id="enabled" type="checkbox">
-				<span>由 procd watchdog 周期检查并在异常时修复</span>
+				<label class="ipv6fix-label" for="new-name">设备名称</label>
+				<input id="new-name" type="text" placeholder="选择设备后自动填入" maxlength="64">
 			</div>
 
-			<label class="ipv6fix-label" for="interval">检查间隔（秒）</label>
-			<input id="interval" type="number" min="15" max="3600" step="1">
-
-			<label class="ipv6fix-label" for="cooldown">odhcpd 修复冷却（秒）</label>
-			<input id="cooldown" type="number" min="30" max="86400" step="1">
-
-			<label class="ipv6fix-label" for="wan_retry">WAN ifup 冷却（秒）</label>
-			<input id="wan_retry" type="number" min="30" max="86400" step="1">
-
-			<label class="ipv6fix-label" for="cpu_threshold">odhcpd CPU 阈值（%）</label>
-			<input id="cpu_threshold" type="number" min="10" max="100" step="1">
-
-			<label class="ipv6fix-label" for="wan_zone">防火墙 WAN 区域名</label>
-			<input id="wan_zone" type="text" maxlength="32">
+			<div class="ipv6fix-toolbar">
+				<button id="btn-add" class="cbi-button cbi-button-apply" type="button">添加并应用</button>
+				<button id="btn-sync" class="cbi-button cbi-button-neutral" type="button">全部同步</button>
+				<button id="btn-fw-refresh" class="cbi-button cbi-button-neutral" type="button">刷新</button>
+				<span id="fw-msg" class="ipv6fix-msg"></span>
+			</div>
 		</div>
-		<div class="ipv6fix-toolbar">
-			<button id="btn-save" class="cbi-button cbi-button-apply" type="button">保存设置</button>
-			<span id="save-msg" class="ipv6fix-msg"></span>
-		</div>
-	</div>
 
-	<div class="ipv6fix-card">
-		<h3>最近日志</h3>
-		<pre id="log" class="ipv6fix-pre">-</pre>
+		<div class="ipv6fix-card">
+			<h3>设备规则</h3>
+			<div class="ipv6fix-table-wrap">
+				<table class="ipv6fix-table">
+					<thead>
+						<tr>
+							<th>名称</th>
+							<th>MAC</th>
+							<th>当前 IPv6 地址</th>
+							<th>入站</th>
+							<th>出站</th>
+							<th>操作</th>
+						</tr>
+					</thead>
+					<tbody id="device-list">
+						<tr><td colspan="6">加载中...</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
 	</div>
 </div>
 
@@ -256,8 +453,15 @@
 	var urls = {
 		status: '<%=url("admin/services/ipv6fix/status")%>',
 		repair: '<%=url("admin/services/ipv6fix/repair")%>',
-		save: '<%=url("admin/services/ipv6fix/save")%>'
+		save: '<%=url("admin/services/ipv6fix/save")%>',
+		fw_status: '<%=url("admin/services/ipv6fix/firewall_status")%>',
+		fw_add: '<%=url("admin/services/ipv6fix/firewall_add")%>',
+		fw_del: '<%=url("admin/services/ipv6fix/firewall_delete")%>',
+		fw_sync: '<%=url("admin/services/ipv6fix/firewall_sync")%>',
+		hosts: '<%=url("admin/services/ipv6fix/hosts")%>'
 	};
+
+	var loaded = { repair: false, firewall: false };
 
 	function $(id) {
 		return document.getElementById(id);
@@ -266,7 +470,8 @@
 	function set_text(id, value) {
 		var element = $(id);
 		if (element) {
-			element.textContent = value === undefined || value === null || value === '' ? '-' : value;
+			element.textContent = (value === undefined || value === null || value === '')
+				? '-' : value;
 		}
 	}
 
@@ -278,6 +483,29 @@
 		}
 	}
 
+	function switch_tab(name) {
+		var tabs = document.querySelectorAll('.ipv6fix-tab');
+		var i;
+		for (i = 0; i < tabs.length; i++) {
+			tabs[i].className = 'ipv6fix-tab' +
+				(tabs[i].getAttribute('data-pane') === name ? ' active' : '');
+		}
+		$('pane-repair').className = 'ipv6fix-pane' + (name === 'repair' ? ' active' : '');
+		$('pane-firewall').className = 'ipv6fix-pane' + (name === 'firewall' ? ' active' : '');
+
+		/* 首次进入标签时才加载，避免无谓请求 */
+		if (name === 'repair' && !loaded.repair) {
+			loaded.repair = true;
+			load_status();
+		}
+		if (name === 'firewall' && !loaded.firewall) {
+			loaded.firewall = true;
+			load_hosts();
+			load_firewall();
+		}
+	}
+
+	/* ---------------- 标签 1：修复 ---------------- */
 	function show_health(value) {
 		var element = $('status-health');
 		if (!element) {
@@ -310,11 +538,13 @@
 				set_text('log', (data.log_tail || '').replace(/\|/g, '\n'));
 
 				$('enabled').checked = data.enabled === '1';
-				$('interval').value = data.interval || '60';
+				$('interval').value = data.interval || '30';
 				$('cooldown').value = data.cooldown || '300';
 				$('wan_retry').value = data.wan_retry || '300';
 				$('cpu_threshold').value = data.cpu_threshold || '80';
 				$('wan_zone').value = data.wan_zone || 'wan';
+				$('log_max_kb').value = data.log_max_kb || '256';
+				$('log_keep').value = data.log_keep || '1';
 			})
 			.catch(function (error) {
 				set_message('msg', error.message || '状态读取失败', true);
@@ -329,6 +559,8 @@
 		body.set('wan_retry', $('wan_retry').value);
 		body.set('cpu_threshold', $('cpu_threshold').value);
 		body.set('wan_zone', $('wan_zone').value);
+		body.set('log_max_kb', $('log_max_kb').value);
+		body.set('log_keep', $('log_keep').value);
 		fetch(urls.save, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -357,12 +589,192 @@
 			.catch(function () { set_message('msg', '修复请求失败', true); });
 	}
 
+	/* ---------------- 标签 2：防火墙 ---------------- */
+	function load_hosts() {
+		fetch(urls.hosts, { cache: 'no-store' })
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				var select = $('pick-host');
+				var options = ['<option value="">— 手动输入 MAC —</option>'];
+				(data.hosts || []).forEach(function (host, index) {
+					var label = host.name ? host.name + '  ' : '';
+					label += host.mac_display || host.mac;
+					if (host.ip) {
+						label += '  ' + host.ip;
+					}
+					options.push('<option value="' + index + '">' + label + '</option>');
+				});
+				select.innerHTML = options.join('');
+				select._hosts = data.hosts || [];
+			})
+			.catch(function () { /* 忽略：允许纯手动输入 */ });
+	}
+
+	function state_text(value) {
+		return value === '1' ? '已启用' : '未启用';
+	}
+
+	function append_cell(row, text, className) {
+		var cell = document.createElement('td');
+		cell.textContent = text || '-';
+		if (className) {
+			cell.className = className;
+		}
+		row.appendChild(cell);
+	}
+
+	function render_firewall(data) {
+		var warning = $('global-warning');
+		if (data.global_rule && data.global_enabled === '1') {
+			warning.textContent = '检测到全局 IPv6 放行规则（firewall.' + data.global_rule
+				+ '，允许所有 IPv6 WAN→LAN 入站）。按 MAC 规则不会额外收紧访问；'
+				+ '如需只允许列表内设备，请先禁用该全局规则。';
+			warning.className = 'ipv6fix-warning show';
+		} else {
+			warning.textContent = '';
+			warning.className = 'ipv6fix-warning';
+		}
+
+		var tbody = $('device-list');
+		tbody.innerHTML = '';
+		var devices = data.devices || [];
+		if (!devices.length) {
+			var empty = document.createElement('tr');
+			var cell = document.createElement('td');
+			cell.colSpan = 6;
+			cell.textContent = '暂无设备规则，请在上方按 MAC 添加。';
+			empty.appendChild(cell);
+			tbody.appendChild(empty);
+			return;
+		}
+
+		devices.forEach(function (device) {
+			var row = document.createElement('tr');
+			append_cell(row, device.name || '-');
+			append_cell(row, device.mac || '-');
+			append_cell(row, device.ipv6 || '未发现（设备可能离线）');
+			append_cell(row, state_text(device.in_state),
+				device.in_state === '1' ? 'ipv6fix-state-ok' : 'ipv6fix-state-off');
+			append_cell(row, state_text(device.out_state),
+				device.out_state === '1' ? 'ipv6fix-state-ok' : 'ipv6fix-state-off');
+
+			var action = document.createElement('td');
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'cbi-button cbi-button-remove';
+			button.textContent = '删除';
+			button.addEventListener('click', function () {
+				if (confirm('删除该设备的 IPv6 防火墙规则？')) {
+					request_delete(device.section);
+				}
+			});
+			action.appendChild(button);
+			row.appendChild(action);
+			tbody.appendChild(row);
+		});
+	}
+
+	function load_firewall() {
+		fetch(urls.fw_status, { cache: 'no-store' })
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				if (!data || data.ok === false) {
+					throw new Error('状态读取失败');
+				}
+				render_firewall(data);
+			})
+			.catch(function () { set_message('fw-msg', '状态读取失败', true); });
+	}
+
+	function request_add() {
+		var mac = $('new-mac').value.trim();
+		var name = $('new-name').value.trim();
+		if (!mac) {
+			set_message('fw-msg', '请输入或选择设备 MAC', true);
+			return;
+		}
+		var body = new URLSearchParams();
+		body.set('mac', mac);
+		body.set('name', name);
+		fetch(urls.fw_add, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		})
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message('fw-msg', data.message || '已提交', data.ok === false);
+				if (data.ok !== false) {
+					$('new-mac').value = '';
+					$('new-name').value = '';
+					$('pick-host').value = '';
+					setTimeout(load_firewall, 500);
+				}
+			})
+			.catch(function () { set_message('fw-msg', '添加失败', true); });
+	}
+
+	function request_delete(section) {
+		var body = new URLSearchParams();
+		body.set('section', section);
+		fetch(urls.fw_del, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		})
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message('fw-msg', data.message || '已删除', data.ok === false);
+				setTimeout(load_firewall, 300);
+			})
+			.catch(function () { set_message('fw-msg', '删除失败', true); });
+	}
+
+	function request_sync() {
+		fetch(urls.fw_sync, { method: 'POST' })
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message('fw-msg', data.message || '已同步', data.ok === false);
+				setTimeout(load_firewall, 300);
+			})
+			.catch(function () { set_message('fw-msg', '同步失败', true); });
+	}
+
+	/* 选择设备后自动填入 MAC 与名称 */
+	function on_pick_host() {
+		var select = $('pick-host');
+		var hosts = select._hosts || [];
+		var host = hosts[parseInt(select.value, 10)];
+		if (!host) {
+			return;
+		}
+		$('new-mac').value = host.mac_display || host.mac;
+		$('new-name').value = host.name || '';
+	}
+
+	/* ---------------- 事件绑定 ---------------- */
+	var tabs = document.querySelectorAll('.ipv6fix-tab');
+	var i;
+	for (i = 0; i < tabs.length; i++) {
+		tabs[i].addEventListener('click', function () {
+			switch_tab(this.getAttribute('data-pane'));
+		});
+	}
+
 	$('btn-refresh').addEventListener('click', load_status);
 	$('btn-repair').addEventListener('click', repair_now);
 	$('btn-save').addEventListener('click', save_settings);
+	$('btn-add').addEventListener('click', request_add);
+	$('btn-sync').addEventListener('click', request_sync);
+	$('btn-fw-refresh').addEventListener('click', function () {
+		load_hosts();
+		load_firewall();
+	});
+	$('pick-host').addEventListener('change', on_pick_host);
 
-	load_status();
-	setInterval(load_status, 15000);
+	/* 按 URL ?tab=firewall 打开对应标签；不做定时轮询 */
+	var params = new URLSearchParams(window.location.search);
+	switch_tab(params.get('tab') === 'firewall' ? 'firewall' : 'repair');
 })();
 </script>
 

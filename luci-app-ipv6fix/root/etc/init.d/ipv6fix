@@ -9,8 +9,10 @@ start_service() {
 	config_get_bool enabled main enabled 1
 	[ "$enabled" = "1" ] || return 0
 
+	# 事件驱动 monitor：只在 WAN IPv6 / proxy_ndp 状态翻转时触发修复，
+	# 健康状态下不写日志、不改动任何配置。
 	procd_open_instance
-	procd_set_param command /usr/sbin/ipv6fix watchdog
+	procd_set_param command /usr/sbin/ipv6fix monitor
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1

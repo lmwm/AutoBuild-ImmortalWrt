@@ -9,7 +9,7 @@ LUCI_DEPENDS:=+luci-base +luci-compat +rpcd +ubus +ubox +ip-full
 
 PKG_NAME:=luci-app-ipv6fix
 PKG_VERSION:=1.0
-PKG_RELEASE:=2
+PKG_RELEASE:=6
 PKG_LICENSE:=MIT
 
 define Package/luci-app-ipv6fix/conffiles

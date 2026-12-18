@@ -8,16 +8,20 @@
 # Usage:
 #   ipv6fix status             # machine-readable key=value status for LuCI
 #   ipv6fix repair [reason]    # check and repair once
-#   ipv6fix watchdog           # periodic repair loop (started by procd)
+#   ipv6fix watchdog           # health-check loop (started by procd)
+#   ipv6fix monitor            # event watcher: trigger repair on WAN/proxy_ndp change
+#                                (default rather than periodic polling)
+#   ipv6fix hosts              # candidate MAC/name list for the firewall page
 #   ipv6fix is-wan <name>      # exit 0 when <name> is a network in the wan zone
 #   ipv6fix wan-networks       # print resolved wan-zone network names
 
 CONF=ipv6fix
 SECTION=main
-STATE_DIR=/tmp/ipv6fix
+STATE_DIR=/tmp/ipv6fix-state
 STATE_FILE="$STATE_DIR/last_result"
 RUN_FILE="$STATE_DIR/last_run"
 LOCK_DIR="$STATE_DIR/lock"
+LOCK_PID="$LOCK_DIR/pid"
 
 mkdir -p "$STATE_DIR" 2>/dev/null
 
@@ -29,7 +33,36 @@ LOG_FILE=$(get_opt log_file)
 [ -n "$LOG_FILE" ] || LOG_FILE=/tmp/log/ipv6fix.log
 mkdir -p "${LOG_FILE%/*}" 2>/dev/null
 
+# 日志占用控制：单文件上限与保留副本数（0 = 完全不写日志）
+LOG_MAX_KB=$(get_opt log_max_kb)
+LOG_MAX_KB=$(printf '%s' "${LOG_MAX_KB:-256}" | sed 's/[^0-9]//g')
+[ -n "$LOG_MAX_KB" ] || LOG_MAX_KB=256
+
+LOG_KEEP=$(get_opt log_keep)
+LOG_KEEP=$(printf '%s' "${LOG_KEEP:-1}" | sed 's/[^0-9]//g')
+[ -n "$LOG_KEEP" ] || LOG_KEEP=1
+
+log_rotate() {
+	[ "$LOG_MAX_KB" -gt 0 ] || return 0
+	[ -f "$LOG_FILE" ] || return 0
+	local size
+	size=$(wc -c <"$LOG_FILE" 2>/dev/null)
+	[ -n "$size" ] || return 0
+	[ "$size" -lt $((LOG_MAX_KB * 1024)) ] && return 0
+	local i=1
+	while [ "$i" -le "$LOG_KEEP" ]; do
+		rm -f "$LOG_FILE.$i" 2>/dev/null
+		i=$((i + 1))
+	done
+	if [ "$LOG_KEEP" -ge 1 ]; then
+		mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null
+	fi
+	: >"$LOG_FILE" 2>/dev/null
+}
+
 log() {
+	# log_max_kb=0 关闭全部日志写入
+	[ "$LOG_MAX_KB" -gt 0 ] || return 0
 	echo "$(date '+%F %T') $*" >>"$LOG_FILE" 2>/dev/null
 }
 
@@ -55,6 +88,41 @@ WAN_RETRY=$(printf '%s' "${WAN_RETRY:-300}" | sed 's/[^0-9]//g')
 CPU_THRESHOLD=$(get_opt cpu_threshold)
 CPU_THRESHOLD=$(printf '%s' "${CPU_THRESHOLD:-80}" | sed 's/[^0-9]//g')
 [ -n "$CPU_THRESHOLD" ] || CPU_THRESHOLD=80
+
+# 修复锁：超时后视为失效（正常一次修复为几秒到几十秒）
+LOCK_TIMEOUT=$(get_opt lock_timeout)
+LOCK_TIMEOUT=$(printf '%s' "${LOCK_TIMEOUT:-600}" | sed 's/[^0-9]//g')
+[ -n "$LOCK_TIMEOUT" ] || LOCK_TIMEOUT=600
+
+lock_acquire() {
+	local now last pid
+	# 目录可能被外部清理（/tmp 重启或人为），每次取锁前确保存在
+	mkdir -p "$STATE_DIR" 2>/dev/null
+	if mkdir "$LOCK_DIR" 2>/dev/null; then
+		echo $$ >"$LOCK_PID" 2>/dev/null
+		date +%s >"$LOCK_DIR/ts" 2>/dev/null
+		return 0
+	fi
+	# 锁已存在：持有者进程不在了，或锁已过期 -> 清理后重试
+	pid=$(cat "$LOCK_PID" 2>/dev/null)
+	last=$(cat "$LOCK_DIR/ts" 2>/dev/null)
+	now=$(date +%s)
+	[ -n "$last" ] || last=0
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null \
+		&& [ $((now - last)) -lt "$LOCK_TIMEOUT" ]; then
+		return 1
+	fi
+	log "stale lock removed (pid=${pid:-?}, age=$((now - last))s)"
+	rm -rf "$LOCK_DIR" 2>/dev/null
+	mkdir "$LOCK_DIR" 2>/dev/null || return 1
+	echo $$ >"$LOCK_PID" 2>/dev/null
+	date +%s >"$LOCK_DIR/ts" 2>/dev/null
+	return 0
+}
+
+lock_release() {
+	rm -rf "$LOCK_DIR" 2>/dev/null
+}
 
 wan_zone_key() {
 	local key
@@ -474,13 +542,15 @@ status() {
 }
 
 repair() {
-	local reason="$1" actions="" net dev p pid cpu restarted=0 fwmsg
-	if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-		log "repair skipped: another repair is running"
+	local reason="$1" actions="" net dev p pid cpu restarted=0 fwmsg quiet=0
+	[ "$2" = "quiet" ] && quiet=1
+	if ! lock_acquire; then
 		return 3
 	fi
-	trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
-	log "repair start reason=${reason:-manual}"
+	# 兜底：脚本被信号终止时释放锁；正常路径在末尾显式释放
+	trap 'lock_release' EXIT
+	# 仅在真有动作时写日志，健康轮次不产生日志
+	[ "$quiet" = "1" ] || log "repair start reason=${reason:-manual}"
 
 	for net in $(wan_networks); do
 		net_is_v6 "$net" || continue
@@ -540,8 +610,14 @@ repair() {
 
 	[ -n "$actions" ] || actions="未发现需要修复的问题"
 	record_result "$actions"
-	log "repair done: $actions"
+	if [ "$quiet" = "1" ] && [ "$actions" = "未发现需要修复的问题" ]; then
+		: # 健康轮次静默
+	else
+		log "repair(${reason:-manual}): $actions"
+	fi
 	printf '%s\n' "$actions"
+	lock_release
+	trap - EXIT
 }
 
 is_wan() {
@@ -553,19 +629,93 @@ is_wan() {
 }
 
 watchdog() {
-	log "watchdog started (interval=${INTERVAL}s)"
+	log "watchdog started (interval=${INTERVAL}s, log_max=${LOG_MAX_KB}KB, keep=${LOG_KEEP})"
 	while :; do
+		sleep "$INTERVAL"
+		log_rotate
 		if [ "$ENABLED" = "1" ]; then
-			repair auto >/dev/null 2>&1
+			# 健康时不写日志、不做任何改动；仅异常时动作
+			repair auto quiet >/dev/null 2>&1
 		fi
+	done
+}
+
+monitor_state() {
+	local net dev p cur=""
+	[ "$ENABLED" = "1" ] || { printf '%s\n' ""; return; }
+	for net in $(wan_networks); do
+		net_is_v6 "$net" || continue
+		if net_up "$net" && net_has_v6 "$net"; then
+			cur="$cur $net=ok"
+		else
+			cur="$cur $net=bad"
+		fi
+	done
+	for dev in $(wan_devices); do
+		p=$(device_proxy_ndp "$dev")
+		cur="$cur $dev=$p"
+	done
+	printf '%s\n' "$cur"
+}
+
+monitor() {
+	# 事件驱动：轮询内核状态变化（不写日志），仅在状态翻转时触发一次修复。
+	# 目的是取代 60 秒一次的完整 repair，把日志与开销降到最低。
+	local prev="" cur
+	log "monitor started (log_max=${LOG_MAX_KB}KB)"
+	while :; do
+		cur=$(monitor_state)
+		if [ -n "$prev" ] && [ "$cur" != "$prev" ]; then
+			log "state change:$prev ->$cur"
+			# quiet：健康/无事可做时不写 repair 日志
+			repair auto quiet >/dev/null 2>&1
+			# 修复可能改变状态，重新采样作为新的基准，避免立刻再次触发
+			cur=$(monitor_state)
+		fi
+		prev="$cur"
 		sleep "$INTERVAL"
 	done
+}
+
+hosts() {
+	# 供防火墙页快速选择：DHCP 静态租约 + 活动租约 + LAN 邻居表
+	local dev tmp
+	dev=$(lan_device)
+	tmp="$STATE_DIR/hosts.raw"
+	: >"$tmp"
+	uci show dhcp 2>/dev/null \
+		| sed -n "s/^dhcp\.\([^.]*\)\.mac='\([^']*\)'$/\1 \2/p" \
+		| while read -r sec m; do
+			[ -n "$m" ] || continue
+			n=$(uci -q get "dhcp.$sec.name" 2>/dev/null)
+			a=$(uci -q get "dhcp.$sec.ip" 2>/dev/null)
+			printf '%s|%s|%s\n' "$m" "$n" "$a" >>"$tmp"
+		done
+	if [ -f /tmp/dhcp.leases ]; then
+		awk '{ printf "%s|%s|%s\n", $2, ($4 == "*" ? "" : $4), $3 }' /tmp/dhcp.leases >>"$tmp"
+	fi
+	ip -6 neigh show dev "$dev" 2>/dev/null \
+		| awk '/lladdr/ { print $3 "||" }' >>"$tmp"
+	awk -F'|' '
+		{
+			m = tolower($1); gsub(/[:-]/, "", m)
+			if (length(m) != 12 || m !~ /^[0-9a-f]+$/) next
+			if (!(m in name) || name[m] == "") name[m] = $2
+			if (!(m in ip)   || ip[m] == "")   ip[m]   = $3
+			seen[m] = 1
+		}
+		END {
+			for (m in seen) printf "host=%s|%s|%s\n", m, name[m], ip[m]
+		}' "$tmp" | sort
+	rm -f "$tmp" 2>/dev/null
 }
 
 case "$1" in
 	status) status ;;
 	repair) repair "${2:-manual}" ;;
 	watchdog) watchdog ;;
+	monitor) monitor ;;
+	hosts) hosts ;;
 	is-wan) is_wan "$2" ;;
 	wan-networks) wan_networks ;;
 	firewall-status) fw_status ;;
@@ -573,7 +723,7 @@ case "$1" in
 	firewall-add) fw_add "$2" "$3" ;;
 	firewall-del) fw_del "$2" ;;
 	*)
-		echo "Usage: $0 {status|repair [reason]|watchdog|is-wan <network>|wan-networks|firewall-status|firewall-sync|firewall-add <mac> [name]|firewall-del <section>}" >&2
+		echo "Usage: $0 {status|repair [reason] [quiet]|watchdog|monitor|hosts|is-wan <network>|wan-networks|firewall-status|firewall-sync|firewall-add <mac> [name]|firewall-del <section>}" >&2
 		exit 1
 		;;
 esac
