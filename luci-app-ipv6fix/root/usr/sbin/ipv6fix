@@ -322,7 +322,8 @@ mac_v6_addrs() {
 	dev=$(lan_device)
 	ip -6 neigh show dev "$dev" 2>/dev/null \
 		| awk -v mac="$(printf '%s' "$mac" | tr 'A-F' 'a-f')" '
-			tolower($0) ~ ("lladdr " mac "( |$)") { print $1 }' \
+			tolower($0) ~ ("lladdr " mac "( |$)") \
+				&& $0 !~ / (FAILED|INCOMPLETE)( |$)/ { print $1 }' \
 		| while read -r addr; do
 			case "$addr" in
 				fe80:*|::*|ff*:) ;;
@@ -408,6 +409,9 @@ fw_sync() {
 			done
 			fw_set_opt "$inr" enabled 1
 		else
+			# 设备离线/地址轮换瞬间：保留最后一次已知的 dest_ip，只禁用规则，
+			# 等新地址出现后由 fw_sync 自动替换，避免规则被清空。
+			want=$(uci -q get "firewall.$inr.dest_ip" 2>/dev/null)
 			fw_set_opt "$inr" enabled 0
 		fi
 		fw_set_list "$inr" "$want"

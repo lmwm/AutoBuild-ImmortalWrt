@@ -142,7 +142,8 @@ function action_fw_status()
 					in_state = in_state
 				})
 			end
-		elseif key then
+		elseif key and key ~= "devices" then
+			-- devices 保留为数组，不能被脚本输出的 "devices=N" 覆盖成字符串
 			data[key] = value
 		end
 	end
