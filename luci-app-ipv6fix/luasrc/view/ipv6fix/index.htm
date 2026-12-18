@@ -388,28 +388,29 @@
 		<div class="ipv6fix-card">
 			<h2>IPv6 防火墙规则</h2>
 			<p class="ipv6fix-hint">
-				按下游设备 MAC 管理 IPv6 入站/出站放行。入站地址自动取自当前 LAN 邻居表；
-				前缀或地址变化后，状态翻转时会自动重新同步，也可点「全部同步」。
+				按下游设备 MAC 精确放行 IPv6 入站。绑定地址自动取自当前 LAN 邻居表，
+				包含该设备的全部全球地址（兼容隐私/临时地址）；地址轮换或前缀变化时
+				会自动重新同步，也可点「全部同步」。
 			</p>
 			<details class="ipv6fix-details">
-				<summary>两条规则各自的作用，以及与现有配置的关系</summary>
+				<summary>规则作用与绑定方式说明</summary>
 				<div class="ipv6fix-details-body">
-					<p><strong>入站规则（IPv6 入站 &lt;名称&gt;）</strong><br>
+					<p><strong>只生成一条入站规则（IPv6 入站 &lt;名称&gt;）</strong><br>
 					fw4 规则：<code>src=wan</code>、<code>dest=lan</code>、<code>family=ipv6</code>、
-					<code>proto=all</code>、<code>target=ACCEPT</code>，并按该 MAC 当前全球 IPv6 地址
-					写入 <code>dest_ip=&lt;地址&gt;/128</code>。作用是允许外网主动访问这台下游设备
-					（例如 NAS、远程桌面、摄像头）。地址来自邻居表，前缀变化后需要重新同步。</p>
-					<p><strong>出站规则（IPv6 出站 &lt;名称&gt;）</strong><br>
-					fw4 规则：<code>src=lan</code>、<code>dest=wan</code>、<code>family=ipv6</code>、
-					<code>proto=all</code>、<code>target=ACCEPT</code>，并额外用
-					<code>src_mac=&lt;MAC&gt;</code> 限定来源设备。作用是只允许这台设备从 LAN 访问外网。</p>
-					<p><strong>与现有功能的重叠</strong><br>
-					当前系统里已经有两条更宽的放行：<code>lan → wan</code> 的区域转发是 ACCEPT（所有 LAN
-					设备本来就能出网）；同时存在名为 <code>IPV6</code> 的全局规则允许所有 IPv6
-					<code>wan → lan</code> 入站。<strong>因此在这套配置下，按 MAC 规则目前是冗余的</strong>——
-					入站本来就被全局规则放行，出站本来就被区域转发放行。它们只在下面两种场景才有意义：
-					禁用全局 <code>IPV6</code> 规则后，入站只放行列表内设备；或把 <code>lan → wan</code>
-					区域转发改为 DROP 后，出站只放行列表内设备。</p>
+					<code>proto=all</code>、<code>target=ACCEPT</code>，把该 MAC 在邻居表里的
+					<strong>全部全球地址</strong>写入 <code>dest_ip</code>（每个 <code>/128</code>）。
+					作用是只允许外网访问这一台设备，其他下游设备的入站仍被默认策略拒绝。</p>
+					<p><strong>为什么用地址而不是 MAC</strong><br>
+					<code>wan → lan</code> 属于三层转发，数据包到达 fw4 forward 链时二层头已被 bridge 去掉，
+					nft 无法匹配 <code>ether saddr/daddr</code>；实测 fw4 的 <code>dest_mac</code> 选项
+					会被直接忽略（只渲染出 <code>jump accept_to_lan</code>，没有 MAC 匹配）。
+					因此精确绑定只能落到具体 IPv6 地址上。</p>
+					<p><strong>不生成出站规则</strong><br>
+					<code>lan → wan</code> 区域转发本身是 ACCEPT，所有 LAN 设备本来就能出网，
+					出站规则没有实际作用，已移除。若将来把该区域转发改为 DROP，才需要再考虑出站放行。</p>
+					<p><strong>前置条件</strong><br>
+					需要先禁用允许全部 IPv6 <code>wan → lan</code> 的全局规则（本环境中的
+					<code>IPV6</code> 规则已禁用），否则列表外的设备同样能入站，绑定就失去意义。</p>
 				</div>
 			</details>
 			<div id="global-warning" class="ipv6fix-warning"></div>
@@ -443,14 +444,13 @@
 						<tr>
 							<th>名称</th>
 							<th>MAC</th>
-							<th>当前 IPv6 地址</th>
-							<th>入站</th>
-							<th>出站</th>
-							<th>操作</th>
+						<th>当前 IPv6 地址</th>
+						<th>入站规则</th>
+						<th>操作</th>
 						</tr>
 					</thead>
 					<tbody id="device-list">
-						<tr><td colspan="6">加载中...</td></tr>
+						<tr><td colspan="5">加载中...</td></tr>
 					</tbody>
 				</table>
 			</div>
@@ -651,7 +651,7 @@
 		if (!devices.length) {
 			var empty = document.createElement('tr');
 			var cell = document.createElement('td');
-			cell.colSpan = 6;
+			cell.colSpan = 5;
 			cell.textContent = '暂无设备规则，请在上方按 MAC 添加。';
 			empty.appendChild(cell);
 			tbody.appendChild(empty);
@@ -665,8 +665,6 @@
 			append_cell(row, device.ipv6 || '未发现（设备可能离线）');
 			append_cell(row, state_text(device.in_state),
 				device.in_state === '1' ? 'ipv6fix-state-ok' : 'ipv6fix-state-off');
-			append_cell(row, state_text(device.out_state),
-				device.out_state === '1' ? 'ipv6fix-state-ok' : 'ipv6fix-state-off');
 
 			var action = document.createElement('td');
 			var button = document.createElement('button');

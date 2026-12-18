@@ -16,22 +16,25 @@
 - 入口在 LuCI「服务」分类：`服务 -> IPv6 修复`，两个功能用**顶部标签**区分。
   标签复用 LuCI 标准 `.cbi-tabmenu` 结构（与「网络 → 接口」页一致），不自带标签样式。
 - **IPv6 防火墙规则**：在同一页面「IPv6 防火墙」标签下按设备 MAC 添加/删除放行规则：
-  - 入站：`wan -> lan`，`family ipv6`，`dest_ip` 自动取该 MAC 当前全球 IPv6 地址；
-  - 出站：`lan -> wan`，`family ipv6`，按 `src_mac` 匹配该设备；
-  - 设备地址变化后可由 watchdog 或「全部同步」自动更新。
+  - 入站：`wan -> lan`，`family ipv6`，`dest_ip` 自动取该 MAC 的全部当前全球 IPv6 地址；
+  - 设备地址变化后可由 monitor 或「全部同步」自动更新。
   - 添加时可用「从设备列表选择」下拉快速选设备，MAC 与名称自动填入。
 
 ### 两条规则的作用与重叠说明
 
+只生成一条**入站**规则：
+
 | 规则 | 作用 | fw4 条件 |
 |---|---|---|
-| IPv6 入站 `<名称>` | 允许外网主动访问该下游设备（NAS、远程桌面、摄像头等） | `src=wan` `dest=lan` `family=ipv6` `proto=all` `target=ACCEPT`，`dest_ip=<当前全球地址>/128` |
-| IPv6 出站 `<名称>` | 只允许该设备从 LAN 访问外网 | `src=lan` `dest=wan` `family=ipv6` `proto=all` `target=ACCEPT`，`src_mac=<MAC>` |
+| IPv6 入站 `<名称>` | 只允许外网访问这一台下游设备（NAS、远程桌面、摄像头等） | `src=wan` `dest=lan` `family=ipv6` `proto=all` `target=ACCEPT`，`dest_ip=<该 MAC 的全部全球地址>/128` |
 
-**重叠提示**：默认配置里 `lan → wan` 区域转发已是 ACCEPT，且通常存在允许全部 IPv6 `wan → lan` 的全局规则
-（如 `firewall.IPV6`）。在这种环境下，按 MAC 规则**是冗余的**；只有在禁用全局 IPv6 入站规则、
-或把 `lan → wan` 转发改为 DROP 之后，这两条规则才真正起到「只放行列表内设备」的作用。
-页面会在检测到全局规则时给出提示。
+**精确绑定**：`dest_ip` 写入该 MAC 在 LAN 邻居表中的全部全球地址（包括隐私/临时地址），
+地址轮换或前缀变化后由 monitor /「全部同步」自动更新。
+fw4 的 `dest_mac` 在 forward 链不生效（二层头已被 bridge 去掉），所以只能按地址绑定。
+
+**不再生成出站规则**：`lan → wan` 区域转发本身是 ACCEPT，出站规则没有实际作用，已移除。
+
+**前置条件**：需先禁用允许全部 IPv6 `wan → lan` 的全局规则（如 `IPV6`），否则列表外设备同样能入站。
 
 ## 运行模式（事件驱动，默认不轮询）
 
@@ -49,7 +52,7 @@
 | `luasrc/controller/ipv6fix.lua` | LuCI 菜单与 status/repair/save 接口 |
 | `luasrc/view/ipv6fix/index.htm` | 页面（顶部标签：修复 / 防火墙） |
 | `root/usr/sbin/ipv6fix` | 修复脚本（核心逻辑） |
-| `root/etc/init.d/ipv6fix` | procd 服务，运行 watchdog |
+| `root/etc/init.d/ipv6fix` | procd 服务，运行 monitor（事件驱动） |
 | `root/etc/hotplug.d/iface/90-ipv6fix` | WAN 区域接口 ifup 后触发修复 |
 | `root/etc/config/ipv6fix` | UCI 默认配置 |
 
@@ -58,7 +61,7 @@
 `/etc/config/ipv6fix` 的 `main` 段：
 
 - `enabled`：启用自动修复（默认 `1`）
-- `interval`：检查间隔秒数（默认 `60`）
+- `interval`：状态检查间隔秒数（默认 `30`）
 - `cooldown`：同一设备 `proxy_ndp` 修复冷却秒数（默认 `300`）
 - `wan_retry`：WAN 接口 `ifup` 冷却秒数（默认 `300`）
 - `cpu_threshold`：`odhcpd` CPU 百分比阈值（默认 `80`）
@@ -67,7 +70,7 @@
 - `log_keep`：保留的旧日志份数（默认 `1`）
 
 防火墙设备规则存放在 `/etc/config/ipv6fix` 的 `config device` 段；
-对应的 fw4 规则以 `ipv6fix_<mac>_in` / `ipv6fix_<mac>_out` 命名。
+对应的 fw4 规则只以 `ipv6fix_<mac>_in` 命名（入站）。
 如果已有全局 `IPV6` 放行规则，按 MAC 规则不会额外收紧访问，页面会给出提示。
 
 ## 注意

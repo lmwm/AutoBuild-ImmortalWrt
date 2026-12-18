@@ -93,4 +93,13 @@ for opt in log_max_kb log_keep; do
 		|| { echo "[ERROR] config option missing: $opt"; exit 1; }
 done
 
+# 只保留入站规则：脚本不得再生成出站规则（_out / 出站）
+if grep -qE 'ipv6fix_.*_out|出站' "$APP/root/usr/sbin/ipv6fix"; then
+	echo "[ERROR] outbound rule logic should be removed from ipv6fix"; exit 1
+fi
+# 页面不得再引用 out_state；说明文字允许提到“不生成出站规则”
+if grep -q 'out_state' "$TEMPLATE"; then
+	echo "[ERROR] out_state should not be referenced in template"; exit 1
+fi
+
 echo "[OK] luci-app-ipv6fix static checks passed"

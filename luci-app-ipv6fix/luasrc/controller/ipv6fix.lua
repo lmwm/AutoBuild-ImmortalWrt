@@ -129,8 +129,9 @@ function action_fw_status()
 	for line in raw:gmatch("[^\r\n]+") do
 		local key, value = line:match("^([%w_%-]+)=(.*)$")
 		if key == "device" then
-			local section, name, mac, enabled, ipv6, in_state, out_state =
-				value:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+			-- 格式：section|name|mac|enabled|ipv6|in_state
+			local section, name, mac, enabled, ipv6, in_state =
+				value:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
 			if section then
 				table.insert(data.devices, {
 					section = section,
@@ -138,8 +139,7 @@ function action_fw_status()
 					mac = mac,
 					enabled = enabled,
 					ipv6 = ipv6,
-					in_state = in_state,
-					out_state = out_state
+					in_state = in_state
 				})
 			end
 		elseif key then

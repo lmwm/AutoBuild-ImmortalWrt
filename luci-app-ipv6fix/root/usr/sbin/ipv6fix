@@ -350,7 +350,7 @@ fw_set_list() {
 }
 
 fw_status() {
-	local sec mac name enabled clean inr outr addrs in_state out_state global global_enabled
+	local sec mac name enabled clean inr addrs in_state global global_enabled
 	global=$(uci show firewall 2>/dev/null \
 		| sed -n "s/^firewall\.\([^.]*\)\.name='IPV6'$/\1/p" \
 		| head -n 1)
@@ -366,20 +366,17 @@ fw_status() {
 		clean=$(normalize_mac "$mac")
 		[ ${#clean} -eq 12 ] || continue
 		inr="ipv6fix_${clean}_in"
-		outr="ipv6fix_${clean}_out"
 		addrs=$(mac_v6_addrs "$mac" | awk 'BEGIN { ORS = "" } NF { if (NR > 1) printf ","; printf "%s", $0 }')
 		in_state=0
 		[ "$(uci -q get "firewall.$inr.enabled" 2>/dev/null)" = "1" ] \
 			&& [ -n "$(uci -q get "firewall.$inr.dest_ip" 2>/dev/null)" ] && in_state=1
-		out_state=0
-		[ "$(uci -q get "firewall.$outr.enabled" 2>/dev/null)" = "1" ] && out_state=1
-		printf 'device=%s|%s|%s|%s|%s|%s|%s\n' \
-			"$sec" "$name" "$mac" "${enabled:-0}" "$addrs" "$in_state" "$out_state"
+		printf 'device=%s|%s|%s|%s|%s|%s\n' \
+			"$sec" "$name" "$mac" "${enabled:-0}" "$addrs" "$in_state"
 	done
 }
 
 fw_sync() {
-	local sec mac name enabled clean inr outr addrs want fsec seen
+	local sec mac name enabled clean inr addrs want fsec seen
 	FW_CHANGED=0
 	seen=""
 	for sec in $(device_sections); do
@@ -390,12 +387,9 @@ fw_sync() {
 		clean=$(normalize_mac "$mac")
 		[ ${#clean} -eq 12 ] || continue
 		inr="ipv6fix_${clean}_in"
-		outr="ipv6fix_${clean}_out"
 
 		[ "$(uci -q get "firewall.$inr" 2>/dev/null)" = "rule" ] \
 			|| { uci set "firewall.$inr=rule"; FW_CHANGED=1; }
-		[ "$(uci -q get "firewall.$outr" 2>/dev/null)" = "rule" ] \
-			|| { uci set "firewall.$outr=rule"; FW_CHANGED=1; }
 
 		fw_set_opt "$inr" name "IPv6 入站 $name"
 		fw_set_opt "$inr" src wan
@@ -404,6 +398,8 @@ fw_sync() {
 		fw_set_opt "$inr" proto all
 		fw_set_opt "$inr" target ACCEPT
 
+		# 精确绑定：把该 MAC 在 LAN 邻居表里的全部全球地址都写进 dest_ip，
+		# 兼容隐私扩展/临时地址（一台设备可能同时有多个全球地址）。
 		addrs=$(mac_v6_addrs "$mac" | awk 'BEGIN { ORS = "" } NF { if (NR > 1) printf ","; printf "%s", $0 }')
 		want=""
 		if [ "$enabled" = "1" ] && [ -n "$addrs" ]; then
@@ -415,16 +411,7 @@ fw_sync() {
 			fw_set_opt "$inr" enabled 0
 		fi
 		fw_set_list "$inr" "$want"
-
-		fw_set_opt "$outr" name "IPv6 出站 $name"
-		fw_set_opt "$outr" src lan
-		fw_set_opt "$outr" dest wan
-		fw_set_opt "$outr" family ipv6
-		fw_set_opt "$outr" proto all
-		fw_set_opt "$outr" target ACCEPT
-		fw_set_opt "$outr" src_mac "$mac"
-		fw_set_opt "$outr" enabled "$([ "$enabled" = "1" ] && echo 1 || echo 0)"
-		seen="$seen $inr $outr"
+		seen="$seen $inr"
 	done
 
 	for fsec in $(uci show firewall 2>/dev/null \
@@ -641,7 +628,7 @@ watchdog() {
 }
 
 monitor_state() {
-	local net dev p cur=""
+	local net dev p cur="" sec mac clean a addrs
 	[ "$ENABLED" = "1" ] || { printf '%s\n' ""; return; }
 	for net in $(wan_networks); do
 		net_is_v6 "$net" || continue
@@ -654,6 +641,14 @@ monitor_state() {
 	for dev in $(wan_devices); do
 		p=$(device_proxy_ndp "$dev")
 		cur="$cur $dev=$p"
+	done
+	# 已登记设备的绑定地址指纹：隐私地址轮换或前缀变化时触发重新同步
+	for sec in $(device_sections); do
+		mac=$(device_field "$sec" mac)
+		clean=$(normalize_mac "$mac")
+		[ ${#clean} -eq 12 ] || continue
+		addrs=$(mac_v6_addrs "$mac" | tr '\n' ',')
+		cur="$cur $clean=[$addrs]"
 	done
 	printf '%s\n' "$cur"
 }
