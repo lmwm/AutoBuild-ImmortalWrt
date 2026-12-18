@@ -165,6 +165,29 @@ grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
 }
 echo "[OK] File 本地应用源码已加入 package/app/luci-app-file（Argon 皮肤 + 精简 UI + 中文语言包）"
 
+# 1.4.1) IPv6 修复（luci-app-ipv6fix）：仓库根目录自带完整 LuCI 应用源码
+#
+# 应用从防火墙 wan 区域解析 WAN 网络，检查 WAN IPv6 与 odhcpd 状态；
+# 可手动或由 procd watchdog 自动修复。
+IPV6FIX_APP_SRC="$(cd "$BUILD_SH_DIR/../.." && pwd)/luci-app-ipv6fix"
+if [ ! -f "$IPV6FIX_APP_SRC/Makefile" ] || [ ! -f "$IPV6FIX_APP_SRC/luasrc/view/ipv6fix/index.htm" ]; then
+    echo "[ERROR] 未找到自带的 IPv6 Fix 应用源码: $IPV6FIX_APP_SRC"
+    exit 1
+fi
+find "$OPENWRT_DIR/package/feeds/" -name "luci-app-ipv6fix" -exec rm -rf {} + 2>/dev/null || true
+rm -rf "$OPENWRT_DIR/package/app/luci-app-ipv6fix"
+cp -a "$IPV6FIX_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-ipv6fix"
+[ -f "$OPENWRT_DIR/package/app/luci-app-ipv6fix/Makefile" ] || {
+    echo "[ERROR] IPv6 Fix 应用源码复制失败"
+    exit 1
+}
+grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
+    "$OPENWRT_DIR/package/app/luci-app-ipv6fix/Makefile" || {
+    echo "[ERROR] IPv6 Fix 的 Makefile 不是标准 LuCI 应用形式"
+    exit 1
+}
+echo "[OK] IPv6 Fix 本地应用源码已加入 package/app/luci-app-ipv6fix"
+
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
 # 1.5) 系统精简：LuCI 只保留 Argon 一个主题

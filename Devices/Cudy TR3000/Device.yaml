@@ -48,6 +48,10 @@ enable:
   # 中文已内置，无需再启用 luci-i18n-file-zh-cn（避免同名 lmo 文件冲突）。
   - luci-app-file
 
+  # IPv6 修复（WAN 区域 + odhcpd）
+  # 源码在仓库根目录 luci-app-ipv6fix/，Build.sh 的 1.4.1 段复制到 package/app。
+  - luci-app-ipv6fix
+
   # 网络工具
   - etherwake
   - wakeonlan

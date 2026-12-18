@@ -1,0 +1,8 @@
+config ipv6fix 'main'
+	option enabled '1'
+	option interval '60'
+	option cooldown '300'
+	option wan_retry '300'
+	option cpu_threshold '80'
+	option wan_zone 'wan'
+	option log_file '/tmp/log/ipv6fix.log'

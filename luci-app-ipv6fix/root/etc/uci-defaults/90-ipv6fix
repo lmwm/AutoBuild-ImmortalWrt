@@ -1,0 +1,5 @@
+#!/bin/sh
+
+[ -x /etc/init.d/ipv6fix ] || exit 0
+/etc/init.d/ipv6fix enable
+exit 0

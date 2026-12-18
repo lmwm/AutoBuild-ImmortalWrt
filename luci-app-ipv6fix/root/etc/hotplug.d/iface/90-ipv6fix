@@ -1,0 +1,9 @@
+#!/bin/sh
+#
+# Run an IPv6 repair after a WAN-zone interface comes up.
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ -x /usr/sbin/ipv6fix ] || exit 0
+/usr/sbin/ipv6fix is-wan "$INTERFACE" || exit 0
+/usr/sbin/ipv6fix repair "hotplug:$INTERFACE" >/dev/null 2>&1 &
+exit 0

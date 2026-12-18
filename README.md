@@ -399,6 +399,16 @@ luci-app-file/
 
 **验证**：`bash luci-app-file/tests/verify-template.sh`（WSL Debian；依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`）。脚本用真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 从 po 重编 lmo 与仓库逐字节比对，并断言皮肤/精简/中文。实测与结果见 `Guides/HARBOR_FILE_DEV.md` §6.8–6.10。
 
+#### IPv6 修复（`luci-app-ipv6fix`）
+
+仓库根目录 `luci-app-ipv6fix/` 是完整的 LuCI 应用源码，由 `Build.sh` 的 `1.4.1)` 段复制到
+`package/app/luci-app-ipv6fix` 编译；入口在 LuCI「服务」分类下的「IPv6 修复」。
+
+- `root/usr/sbin/ipv6fix`：从防火墙 `wan` 区域解析 WAN 网络与设备（不写死 `usb0`），检查 WAN IPv6、`odhcpd` CPU 与 `proxy_ndp`，按需执行 `ifup` / `odhcpd restart`。
+- `root/etc/init.d/ipv6fix`：procd 托管 watchdog，默认每 60 秒检查一次；可在页面关闭自动修复。
+- `root/etc/hotplug.d/iface/90-ipv6fix`：WAN 区域接口 `ifup` 后触发一次修复。
+- 页面提供当前状态、手动「立即修复」、启用/停用自动修复及阈值配置。
+
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 
 > **现状（重要）**：`luci-app-oaf` 及相关克隆与补丁**已从本仓库移除**——

@@ -1,0 +1,383 @@
+#!/bin/sh
+#
+# ipv6fix - repair IPv6 issues caused by WAN interface flaps and odhcpd.
+#
+# WAN interfaces are resolved from the firewall zone named "wan" by default
+# (uci option ipv6fix.main.wan_zone).  The script never hard-codes usb0.
+#
+# Usage:
+#   ipv6fix status             # machine-readable key=value status for LuCI
+#   ipv6fix repair [reason]    # check and repair once
+#   ipv6fix watchdog           # periodic repair loop (started by procd)
+#   ipv6fix is-wan <name>      # exit 0 when <name> is a network in the wan zone
+#   ipv6fix wan-networks       # print resolved wan-zone network names
+
+CONF=ipv6fix
+SECTION=main
+STATE_DIR=/tmp/ipv6fix
+STATE_FILE="$STATE_DIR/last_result"
+RUN_FILE="$STATE_DIR/last_run"
+LOCK_DIR="$STATE_DIR/lock"
+
+mkdir -p "$STATE_DIR" 2>/dev/null
+
+get_opt() {
+	uci -q get "$CONF.$SECTION.$1" 2>/dev/null
+}
+
+LOG_FILE=$(get_opt log_file)
+[ -n "$LOG_FILE" ] || LOG_FILE=/tmp/log/ipv6fix.log
+mkdir -p "${LOG_FILE%/*}" 2>/dev/null
+
+log() {
+	echo "$(date '+%F %T') $*" >>"$LOG_FILE" 2>/dev/null
+}
+
+WAN_ZONE=$(get_opt wan_zone)
+WAN_ZONE=$(printf '%s' "${WAN_ZONE:-wan}" | sed 's/[^A-Za-z0-9_-]//g')
+[ -n "$WAN_ZONE" ] || WAN_ZONE=wan
+
+ENABLED=$(get_opt enabled)
+[ -n "$ENABLED" ] || ENABLED=1
+
+INTERVAL=$(get_opt interval)
+INTERVAL=$(printf '%s' "${INTERVAL:-60}" | sed 's/[^0-9]//g')
+[ -n "$INTERVAL" ] || INTERVAL=60
+
+COOLDOWN=$(get_opt cooldown)
+COOLDOWN=$(printf '%s' "${COOLDOWN:-300}" | sed 's/[^0-9]//g')
+[ -n "$COOLDOWN" ] || COOLDOWN=300
+
+WAN_RETRY=$(get_opt wan_retry)
+WAN_RETRY=$(printf '%s' "${WAN_RETRY:-300}" | sed 's/[^0-9]//g')
+[ -n "$WAN_RETRY" ] || WAN_RETRY=300
+
+CPU_THRESHOLD=$(get_opt cpu_threshold)
+CPU_THRESHOLD=$(printf '%s' "${CPU_THRESHOLD:-80}" | sed 's/[^0-9]//g')
+[ -n "$CPU_THRESHOLD" ] || CPU_THRESHOLD=80
+
+wan_zone_key() {
+	local key
+	key=$(uci -q show firewall 2>/dev/null \
+		| sed -n "s/^firewall\.\([^.]*\)\.name='$WAN_ZONE'$/\1/p" \
+		| head -n 1)
+	[ -n "$key" ] || return 1
+	printf '%s\n' "$key"
+}
+
+wan_networks() {
+	local key nets n
+	key=$(wan_zone_key 2>/dev/null)
+	nets=""
+	[ -n "$key" ] && nets=$(uci -q get "firewall.$key.network" 2>/dev/null)
+	[ -n "$nets" ] || nets="wan wan6 WAN WAN6"
+	for n in $nets; do
+		[ -n "$n" ] || continue
+		if uci -q get "network.$n" >/dev/null 2>&1 \
+			|| ubus call "network.interface.$n" status >/dev/null 2>&1; then
+			printf '%s\n' "$n"
+		fi
+	done | awk '!seen[$0]++'
+}
+
+net_status() {
+	ubus call "network.interface.$1" status 2>/dev/null
+}
+
+net_up() {
+	net_status "$1" | grep -q '"up"[[:space:]]*:[[:space:]]*true'
+}
+
+net_proto() {
+	local proto
+	proto=$(uci -q get "network.$1.proto" 2>/dev/null)
+	[ -n "$proto" ] && { printf '%s\n' "$proto"; return; }
+	net_status "$1" \
+		| sed -n 's/.*"proto"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+		| head -n 1
+}
+
+net_is_v6() {
+	local name="$1" proto
+	proto=$(net_proto "$name")
+	case "$name" in
+		*6*|*ipv6*|*IPv6*) return 0 ;;
+	esac
+	case "$proto" in
+		dhcpv6|static6|6to4|6in4|6rd) return 0 ;;
+	esac
+	[ "$(uci -q get "network.$name.ipv6" 2>/dev/null)" = "1" ] && return 0
+	return 1
+}
+
+net_has_v6() {
+	local st addr
+	st=$(net_status "$1")
+	[ -n "$st" ] || return 1
+	if command -v jsonfilter >/dev/null 2>&1; then
+		addr=$(printf '%s' "$st" \
+			| jsonfilter -e '@["ipv6-address"][0].address' 2>/dev/null)
+		[ -n "$addr" ] && [ "$addr" != "null" ] && return 0
+	fi
+	printf '%s' "$st" | sed -n '/"ipv6-address"/,/]/p' | grep -q '"address"'
+}
+
+net_v6_addrs() {
+	local st out
+	st=$(net_status "$1")
+	if command -v jsonfilter >/dev/null 2>&1; then
+		out=$(printf '%s' "$st" \
+			| jsonfilter -e '@["ipv6-address"][*].address' 2>/dev/null \
+			| awk 'NF && $0 != "null"')
+	else
+		out=$(printf '%s' "$st" \
+			| sed -n '/"ipv6-address"/,/]/p' \
+			| sed -n 's/.*"address"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+	fi
+	printf '%s\n' "$out" \
+		| awk 'BEGIN { ORS = "" } NF { if (NR > 1) printf ","; printf "%s", $0 }'
+}
+
+get_net_device() {
+	local name="$1" st dev d base
+	st=$(net_status "$name")
+	dev=$(printf '%s' "$st" \
+		| sed -n 's/.*"l3_device"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+		| head -n 1)
+	if [ -z "$dev" ]; then
+		d=$(uci -q get "network.$name.device" 2>/dev/null)
+		[ -n "$d" ] || d=$(uci -q get "network.$name.ifname" 2>/dev/null)
+		case "$d" in
+			@*) base=${d#@}; d=$(uci -q get "network.$base.device" 2>/dev/null) ;;
+		esac
+		dev=$d
+	fi
+	printf '%s\n' "$dev"
+}
+
+wan_devices() {
+	local n d
+	for n in $(wan_networks); do
+		d=$(get_net_device "$n")
+		[ -n "$d" ] && printf '%s\n' "$d"
+	done | awk '!seen[$0]++'
+}
+
+device_proxy_ndp() {
+	cat "/proc/sys/net/ipv6/conf/$1/proxy_ndp" 2>/dev/null || echo -1
+}
+
+device_global6_count() {
+	ip -6 addr show dev "$1" scope global 2>/dev/null | grep -c 'inet6'
+}
+
+device_has_default6() {
+	ip -6 route show default 2>/dev/null | grep -q "dev $1"
+}
+
+odhcpd_pid() {
+	pidof odhcpd 2>/dev/null | awk '{ print $1 }'
+}
+
+odhcpd_cpu() {
+	local pid="$1" a b hz
+	[ -n "$pid" ] || { echo -1; return; }
+	a=$(awk '{ print $14 + $15 }' "/proc/$pid/stat" 2>/dev/null)
+	[ -n "$a" ] || { echo -1; return; }
+	sleep 1
+	b=$(awk '{ print $14 + $15 }' "/proc/$pid/stat" 2>/dev/null)
+	[ -n "$b" ] || { echo -1; return; }
+	[ "$b" -lt "$a" ] && { echo -1; return; }
+	hz=$(getconf CLK_TCK 2>/dev/null)
+	[ -n "$hz" ] || hz=100
+	echo $(( (b - a) * 100 / hz ))
+}
+
+relay_expected() {
+	[ "$(uci -q get dhcp.lan.ra)" = "relay" ] \
+		|| [ "$(uci -q get dhcp.lan.dhcpv6)" = "relay" ] \
+		|| [ "$(uci -q get dhcp.lan.ndp)" = "relay" ]
+}
+
+cooldown_ok() {
+	local key="$1" seconds="$2" file now last
+	file="$STATE_DIR/cd-$key"
+	now=$(date +%s)
+	last=$(cat "$file" 2>/dev/null)
+	[ -n "$last" ] || last=0
+	[ $((now - last)) -ge "$seconds" ] || return 1
+	printf '%s\n' "$now" >"$file"
+	return 0
+}
+
+record_result() {
+	printf '%s\n' "$1" >"$STATE_FILE"
+	date '+%F %T' >"$RUN_FILE"
+}
+
+status() {
+	local pid cpu issues="" healthy=1 net dev p nlist dlist plist vlist state addrs last_run last_result
+	pid=$(odhcpd_pid)
+	if [ -n "$pid" ]; then
+		cpu=$(odhcpd_cpu "$pid")
+	else
+		cpu=-1
+	fi
+
+	for net in $(wan_networks); do
+		net_is_v6 "$net" || continue
+		state=0
+		net_up "$net" && state=1
+		if [ "$state" != "1" ]; then
+			issues="$issues; $net 接口未 up"
+			healthy=0
+		elif ! net_has_v6 "$net"; then
+			issues="$issues; $net 未获取 IPv6"
+			healthy=0
+		fi
+		addrs=$(net_v6_addrs "$net")
+		vlist="${vlist}${vlist:+; }${net}=${addrs:-无}"
+	done
+
+	for dev in $(wan_devices); do
+		p=$(device_proxy_ndp "$dev")
+		plist="${plist}${plist:+; }${dev}=${p}"
+		if relay_expected && [ "$p" != "1" ]; then
+			issues="$issues; $dev proxy_ndp=$p"
+			healthy=0
+		fi
+	done
+
+	if [ -z "$pid" ]; then
+		issues="$issues; odhcpd 未运行"
+		healthy=0
+	elif [ "$cpu" -ge "$CPU_THRESHOLD" ] 2>/dev/null; then
+		issues="$issues; odhcpd CPU ${cpu}%"
+		healthy=0
+	fi
+
+	[ -n "$(wan_networks)" ] || { issues="$issues; wan 区域未解析到网络接口"; healthy=0; }
+	issues=$(printf '%s' "$issues" | sed 's/^; //')
+	[ -n "$issues" ] || issues="正常"
+
+	nlist=$(wan_networks | tr '\n' ' ' | sed 's/ $//')
+	dlist=$(wan_devices | tr '\n' ' ' | sed 's/ $//')
+	printf 'time=%s\n' "$(date '+%F %T')"
+	printf 'enabled=%s\n' "$ENABLED"
+	printf 'interval=%s\n' "$INTERVAL"
+	printf 'cooldown=%s\n' "$COOLDOWN"
+	printf 'wan_retry=%s\n' "$WAN_RETRY"
+	printf 'cpu_threshold=%s\n' "$CPU_THRESHOLD"
+	printf 'wan_zone=%s\n' "$WAN_ZONE"
+	printf 'wan_networks=%s\n' "$nlist"
+	printf 'wan_devices=%s\n' "$dlist"
+	printf 'wan_ipv6=%s\n' "${vlist:-无}"
+	printf 'proxy_ndp=%s\n' "${plist:-无}"
+	printf 'odhcpd_pid=%s\n' "${pid:-0}"
+	printf 'odhcpd_cpu=%s\n' "$cpu"
+	printf 'odhcpd_running=%s\n' "$([ -n "$pid" ] && echo 1 || echo 0)"
+	printf 'healthy=%s\n' "$healthy"
+	printf 'issues=%s\n' "$issues"
+	last_run=$(cat "$RUN_FILE" 2>/dev/null)
+	last_result=""
+	[ -f "$STATE_FILE" ] && last_result=$(tr '\n' '|' <"$STATE_FILE" 2>/dev/null)
+	printf 'last_run=%s\n' "$last_run"
+	printf 'last_result=%s\n' "$last_result"
+	printf 'log_tail=%s\n' "$(tail -n 20 "$LOG_FILE" 2>/dev/null | tr '\n' '|')"
+}
+
+repair() {
+	local reason="$1" actions="" net dev p pid cpu restarted=0
+	if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+		log "repair skipped: another repair is running"
+		return 3
+	fi
+	trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
+	log "repair start reason=${reason:-manual}"
+
+	for net in $(wan_networks); do
+		net_is_v6 "$net" || continue
+		if ! net_up "$net"; then
+			if cooldown_ok "ifup-$net" "$WAN_RETRY"; then
+				log "$net is down, running ifup"
+				ifup "$net" >>"$LOG_FILE" 2>&1
+				actions="${actions}${actions:+; }$net 接口 down，已 ifup"
+			fi
+		elif ! net_has_v6 "$net"; then
+			if cooldown_ok "ifup-$net" "$WAN_RETRY"; then
+				log "$net has no IPv6 address, running ifup"
+				ifup "$net" >>"$LOG_FILE" 2>&1
+				actions="${actions}${actions:+; }$net 未获取 IPv6，已 ifup"
+			fi
+		fi
+	done
+
+	pid=$(odhcpd_pid)
+	if [ -z "$pid" ]; then
+		log "odhcpd is not running, restarting"
+		/etc/init.d/odhcpd restart >>"$LOG_FILE" 2>&1
+		actions="${actions}${actions:+; }odhcpd 未运行，已重启"
+		restarted=1
+		sleep 5
+	else
+		cpu=$(odhcpd_cpu "$pid")
+		if [ "$cpu" -ge "$CPU_THRESHOLD" ] 2>/dev/null; then
+			log "odhcpd CPU ${cpu}% >= ${CPU_THRESHOLD}%, restarting"
+			/etc/init.d/odhcpd restart >>"$LOG_FILE" 2>&1
+			actions="${actions}${actions:+; }odhcpd CPU ${cpu}%，已重启"
+			restarted=1
+			sleep 5
+		fi
+	fi
+
+	if relay_expected; then
+		for dev in $(wan_devices); do
+			p=$(device_proxy_ndp "$dev")
+			[ "$p" = "1" ] && continue
+			if [ "$restarted" = "1" ]; then
+				actions="${actions}${actions:+; }${dev} proxy_ndp=${p}（odhcpd 已重启）"
+			elif cooldown_ok "odhcpd-$dev" "$COOLDOWN"; then
+				log "$dev proxy_ndp=$p, restarting odhcpd"
+				/etc/init.d/odhcpd restart >>"$LOG_FILE" 2>&1
+				sleep 5
+				actions="${actions}${actions:+; }${dev} proxy_ndp=${p}，已重启 odhcpd"
+				restarted=1
+			fi
+		done
+	fi
+
+	[ -n "$actions" ] || actions="未发现需要修复的问题"
+	record_result "$actions"
+	log "repair done: $actions"
+	printf '%s\n' "$actions"
+}
+
+is_wan() {
+	local name="$1" n
+	for n in $(wan_networks); do
+		[ "$n" = "$name" ] && return 0
+	done
+	return 1
+}
+
+watchdog() {
+	log "watchdog started (interval=${INTERVAL}s)"
+	while :; do
+		if [ "$ENABLED" = "1" ]; then
+			repair auto >/dev/null 2>&1
+		fi
+		sleep "$INTERVAL"
+	done
+}
+
+case "$1" in
+	status) status ;;
+	repair) repair "${2:-manual}" ;;
+	watchdog) watchdog ;;
+	is-wan) is_wan "$2" ;;
+	wan-networks) wan_networks ;;
+	*)
+		echo "Usage: $0 {status|repair [reason]|watchdog|is-wan <network>|wan-networks}" >&2
+		exit 1
+		;;
+esac
