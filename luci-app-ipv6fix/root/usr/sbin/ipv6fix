@@ -215,6 +215,193 @@ record_result() {
 	date '+%F %T' >"$RUN_FILE"
 }
 
+lan_device() {
+	local dev
+	dev=$(uci -q get network.lan.device 2>/dev/null)
+	[ -n "$dev" ] || dev=br-lan
+	printf '%s\n' "$dev"
+}
+
+normalize_mac() {
+	printf '%s' "$1" | tr 'A-F' 'a-f' | tr -d ':-'
+}
+
+format_mac() {
+	printf '%s' "$1" | sed 's/../&:/g; s/:$//'
+}
+
+valid_mac() {
+	local clean
+	clean=$(normalize_mac "$1")
+	[ ${#clean} -eq 12 ] || return 1
+	case "$clean" in
+		*[!0-9a-f]*) return 1 ;;
+	esac
+	return 0
+}
+
+device_sections() {
+	uci show ipv6fix 2>/dev/null \
+		| sed -n 's/^ipv6fix\.\([^.]*\)=device$/\1/p'
+}
+
+device_field() {
+	uci -q get "ipv6fix.$1.$2" 2>/dev/null
+}
+
+mac_v6_addrs() {
+	local mac="$1" dev addr
+	dev=$(lan_device)
+	ip -6 neigh show dev "$dev" 2>/dev/null \
+		| awk -v mac="$(printf '%s' "$mac" | tr 'A-F' 'a-f')" '
+			tolower($0) ~ ("lladdr " mac "( |$)") { print $1 }' \
+		| while read -r addr; do
+			case "$addr" in
+				fe80:*|::*|ff*:) ;;
+				*) printf '%s\n' "$addr" ;;
+			esac
+		done | awk '!seen[$0]++'
+}
+
+fw_set_opt() {
+	local sec="$1" opt="$2" val="$3"
+	[ "$(uci -q get "firewall.$sec.$opt" 2>/dev/null)" = "$val" ] && return 0
+	uci set "firewall.$sec.$opt=$val"
+	FW_CHANGED=1
+}
+
+fw_set_list() {
+	local sec="$1" want="$2" cur a
+	cur=$(uci -q get "firewall.$sec.dest_ip" 2>/dev/null)
+	[ "$cur" = "$want" ] && return 0
+	uci -q delete "firewall.$sec.dest_ip" 2>/dev/null
+	for a in $want; do
+		uci add_list "firewall.$sec.dest_ip=$a"
+	done
+	FW_CHANGED=1
+}
+
+fw_status() {
+	local sec mac name enabled clean inr outr addrs in_state out_state global global_enabled
+	global=$(uci show firewall 2>/dev/null \
+		| sed -n "s/^firewall\.\([^.]*\)\.name='IPV6'$/\1/p" \
+		| head -n 1)
+	global_enabled=$(uci -q get "firewall.$global.enabled" 2>/dev/null)
+	printf 'global_rule=%s\n' "$global"
+	printf 'global_enabled=%s\n' "${global_enabled:-0}"
+	printf 'devices=%s\n' "$(device_sections | awk 'NF' | wc -l)"
+	for sec in $(device_sections); do
+		mac=$(device_field "$sec" mac)
+		name=$(device_field "$sec" name)
+		enabled=$(device_field "$sec" enabled)
+		[ -n "$name" ] || name=$mac
+		clean=$(normalize_mac "$mac")
+		[ ${#clean} -eq 12 ] || continue
+		inr="ipv6fix_${clean}_in"
+		outr="ipv6fix_${clean}_out"
+		addrs=$(mac_v6_addrs "$mac" | awk 'BEGIN { ORS = "" } NF { if (NR > 1) printf ","; printf "%s", $0 }')
+		in_state=0
+		[ "$(uci -q get "firewall.$inr.enabled" 2>/dev/null)" = "1" ] \
+			&& [ -n "$(uci -q get "firewall.$inr.dest_ip" 2>/dev/null)" ] && in_state=1
+		out_state=0
+		[ "$(uci -q get "firewall.$outr.enabled" 2>/dev/null)" = "1" ] && out_state=1
+		printf 'device=%s|%s|%s|%s|%s|%s|%s\n' \
+			"$sec" "$name" "$mac" "${enabled:-0}" "$addrs" "$in_state" "$out_state"
+	done
+}
+
+fw_sync() {
+	local sec mac name enabled clean inr outr addrs want fsec seen
+	FW_CHANGED=0
+	seen=""
+	for sec in $(device_sections); do
+		mac=$(device_field "$sec" mac)
+		name=$(device_field "$sec" name)
+		enabled=$(device_field "$sec" enabled)
+		[ -n "$name" ] || name=$mac
+		clean=$(normalize_mac "$mac")
+		[ ${#clean} -eq 12 ] || continue
+		inr="ipv6fix_${clean}_in"
+		outr="ipv6fix_${clean}_out"
+
+		[ "$(uci -q get "firewall.$inr" 2>/dev/null)" = "rule" ] \
+			|| { uci set "firewall.$inr=rule"; FW_CHANGED=1; }
+		[ "$(uci -q get "firewall.$outr" 2>/dev/null)" = "rule" ] \
+			|| { uci set "firewall.$outr=rule"; FW_CHANGED=1; }
+
+		fw_set_opt "$inr" name "IPv6 入站 $name"
+		fw_set_opt "$inr" src wan
+		fw_set_opt "$inr" dest lan
+		fw_set_opt "$inr" family ipv6
+		fw_set_opt "$inr" proto all
+		fw_set_opt "$inr" target ACCEPT
+
+		addrs=$(mac_v6_addrs "$mac" | awk 'BEGIN { ORS = "" } NF { if (NR > 1) printf ","; printf "%s", $0 }')
+		want=""
+		if [ "$enabled" = "1" ] && [ -n "$addrs" ]; then
+			for a in $(printf '%s' "$addrs" | tr ',' ' '); do
+				want="$want $a/128"
+			done
+			fw_set_opt "$inr" enabled 1
+		else
+			fw_set_opt "$inr" enabled 0
+		fi
+		fw_set_list "$inr" "$want"
+
+		fw_set_opt "$outr" name "IPv6 出站 $name"
+		fw_set_opt "$outr" src lan
+		fw_set_opt "$outr" dest wan
+		fw_set_opt "$outr" family ipv6
+		fw_set_opt "$outr" proto all
+		fw_set_opt "$outr" target ACCEPT
+		fw_set_opt "$outr" src_mac "$mac"
+		fw_set_opt "$outr" enabled "$([ "$enabled" = "1" ] && echo 1 || echo 0)"
+		seen="$seen $inr $outr"
+	done
+
+	for fsec in $(uci show firewall 2>/dev/null \
+		| sed -n 's/^firewall\.\(ipv6fix_[^.]*\)=rule$/\1/p'); do
+		case " $seen " in
+			*" $fsec "*) ;;
+			*) uci delete "firewall.$fsec"; FW_CHANGED=1 ;;
+		esac
+	done
+
+	if [ "$FW_CHANGED" = "1" ]; then
+		uci commit firewall
+		/etc/init.d/firewall reload >/dev/null 2>&1
+		echo "规则已更新"
+	else
+		echo "规则无需更新"
+	fi
+}
+
+fw_add() {
+	local mac="$1" name="$2" clean sec
+	valid_mac "$mac" || { echo "MAC 格式无效" >&2; return 1; }
+	clean=$(normalize_mac "$mac")
+	mac=$(format_mac "$clean")
+	name=$(printf '%s' "${name:-$mac}" | tr -d '|\r\n' | cut -c1-64)
+	sec="dev_$clean"
+	if [ "$(uci -q get "ipv6fix.$sec" 2>/dev/null)" != "device" ]; then
+		uci set "ipv6fix.$sec=device"
+	fi
+	uci set "ipv6fix.$sec.name=$name"
+	uci set "ipv6fix.$sec.mac=$mac"
+	uci set "ipv6fix.$sec.enabled=1"
+	uci commit ipv6fix
+	fw_sync
+}
+
+fw_del() {
+	local sec="$1"
+	[ "$(uci -q get "ipv6fix.$sec" 2>/dev/null)" = "device" ] \
+		|| { echo "设备不存在" >&2; return 1; }
+	uci delete "ipv6fix.$sec"
+	uci commit ipv6fix
+	fw_sync
+}
+
 status() {
 	local pid cpu issues="" healthy=1 net dev p nlist dlist plist vlist state addrs last_run last_result
 	pid=$(odhcpd_pid)
@@ -287,7 +474,7 @@ status() {
 }
 
 repair() {
-	local reason="$1" actions="" net dev p pid cpu restarted=0
+	local reason="$1" actions="" net dev p pid cpu restarted=0 fwmsg
 	if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 		log "repair skipped: another repair is running"
 		return 3
@@ -346,6 +533,11 @@ repair() {
 		done
 	fi
 
+	fwmsg=$(fw_sync 2>/dev/null)
+	if [ -n "$fwmsg" ] && [ "$fwmsg" != "规则无需更新" ]; then
+		actions="${actions}${actions:+; }$fwmsg"
+	fi
+
 	[ -n "$actions" ] || actions="未发现需要修复的问题"
 	record_result "$actions"
 	log "repair done: $actions"
@@ -376,8 +568,12 @@ case "$1" in
 	watchdog) watchdog ;;
 	is-wan) is_wan "$2" ;;
 	wan-networks) wan_networks ;;
+	firewall-status) fw_status ;;
+	firewall-sync) fw_sync ;;
+	firewall-add) fw_add "$2" "$3" ;;
+	firewall-del) fw_del "$2" ;;
 	*)
-		echo "Usage: $0 {status|repair [reason]|watchdog|is-wan <network>|wan-networks}" >&2
+		echo "Usage: $0 {status|repair [reason]|watchdog|is-wan <network>|wan-networks|firewall-status|firewall-sync|firewall-add <mac> [name]|firewall-del <section>}" >&2
 		exit 1
 		;;
 esac

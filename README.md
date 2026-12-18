@@ -408,6 +408,8 @@ luci-app-file/
 - `root/etc/init.d/ipv6fix`：procd 托管 watchdog，默认每 60 秒检查一次；可在页面关闭自动修复。
 - `root/etc/hotplug.d/iface/90-ipv6fix`：WAN 区域接口 `ifup` 后触发一次修复。
 - 页面提供当前状态、手动「立即修复」、启用/停用自动修复及阈值配置。
+- 「IPv6 防火墙」页面按设备 MAC 添加/删除 IPv6 规则：入站按解析到的当前全球地址放行
+  `wan -> lan`，出站按 `src_mac` 放行 `lan -> wan`；地址变化后可点击「全部同步」或由 watchdog 自动更新。
 
 #### OpenAppFilter 内核模块补丁（历史案例，已移除）
 

@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-ipv6fix
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -49,6 +49,10 @@ define Package/$(PKG_NAME)/install
 	$(CP) $(PKG_BUILD_DIR)/luasrc/* $(1)/usr/lib/lua/luci/
 	$(INSTALL_DIR) $(1)/
 	$(CP) $(PKG_BUILD_DIR)/root/* $(1)/
+endef
+
+define Package/$(PKG_NAME)/conffiles
+/etc/config/ipv6fix
 endef
 
 define Package/$(PKG_NAME)/postinst

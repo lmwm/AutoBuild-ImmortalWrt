@@ -1,0 +1,352 @@
+<%+header%>
+
+<style>
+.ipv6fw-page {
+	max-width: 1080px;
+	margin: 0 auto;
+	padding: 4px 0 24px;
+}
+
+.ipv6fw-card {
+	background: #fff;
+	border: 1px solid #dfe6ee;
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgba(36, 60, 86, .06);
+	margin-bottom: 16px;
+	padding: 18px 20px;
+}
+
+.ipv6fw-card h2,
+.ipv6fw-card h3 {
+	color: #17212b;
+	margin: 0 0 12px;
+}
+
+.ipv6fw-card h2 {
+	font-size: 22px;
+}
+
+.ipv6fw-card h3 {
+	font-size: 16px;
+}
+
+.ipv6fw-hint,
+.ipv6fw-warning {
+	font-size: 13px;
+	line-height: 1.6;
+	margin: 0;
+}
+
+.ipv6fw-hint {
+	color: #667483;
+}
+
+.ipv6fw-warning {
+	background: #fff5e5;
+	border: 1px solid #f2d39b;
+	border-radius: 6px;
+	color: #8a5a16;
+	display: none;
+	margin-bottom: 14px;
+	padding: 9px 11px;
+}
+
+.ipv6fw-warning.show {
+	display: block;
+}
+
+.ipv6fw-form {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 14px;
+}
+
+.ipv6fw-form input {
+	min-width: 220px;
+}
+
+.ipv6fw-msg {
+	color: #2878d4;
+	font-size: 13px;
+}
+
+.ipv6fw-msg.error {
+	color: #c33b3b;
+}
+
+.ipv6fw-table-wrap {
+	overflow-x: auto;
+}
+
+.ipv6fw-table {
+	border-collapse: collapse;
+	font-size: 13px;
+	width: 100%;
+}
+
+.ipv6fw-table th,
+.ipv6fw-table td {
+	border-bottom: 1px solid #e5ebf1;
+	padding: 9px 8px;
+	text-align: left;
+	vertical-align: top;
+}
+
+.ipv6fw-table th {
+	background: #f7f9fb;
+	color: #667483;
+	font-weight: 600;
+}
+
+.ipv6fw-table td {
+	word-break: break-all;
+}
+
+.ipv6fw-state-ok {
+	color: #1c7c45;
+	font-weight: 600;
+}
+
+.ipv6fw-state-off {
+	color: #a66a16;
+}
+
+[data-darkmode="true"] .ipv6fw-card {
+	background: #18212b;
+	border-color: #344353;
+	box-shadow: none;
+}
+
+[data-darkmode="true"] .ipv6fw-card h2,
+[data-darkmode="true"] .ipv6fw-card h3 {
+	color: #edf4fb;
+}
+
+[data-darkmode="true"] .ipv6fw-hint {
+	color: #9eb0c1;
+}
+
+[data-darkmode="true"] .ipv6fw-table th {
+	background: #111820;
+	color: #9eb0c1;
+}
+
+[data-darkmode="true"] .ipv6fw-table th,
+[data-darkmode="true"] .ipv6fw-table td {
+	border-color: #344353;
+}
+
+@media (max-width: 700px) {
+	.ipv6fw-card {
+		padding: 14px;
+	}
+
+	.ipv6fw-form {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.ipv6fw-form input {
+		min-width: 0;
+		width: 100%;
+	}
+}
+</style>
+
+<div class="ipv6fw-page">
+	<div class="ipv6fw-card">
+		<h2>IPv6 防火墙规则</h2>
+		<p class="ipv6fw-hint">
+			按下游设备的 MAC 添加入站/出站 IPv6 放行规则。入站地址会从当前 LAN 邻居表自动解析；
+			前缀变化或设备重新上线后，可点击「全部同步」或等待自动修复周期重新同步。
+		</p>
+		<div id="global-warning" class="ipv6fw-warning"></div>
+		<div class="ipv6fw-form">
+			<input id="new-mac" type="text" placeholder="设备 MAC，如 7C:83:34:B7:CA:26" maxlength="32">
+			<input id="new-name" type="text" placeholder="设备名称（可选）" maxlength="64">
+			<button id="btn-add" class="cbi-button cbi-button-apply" type="button">添加并应用</button>
+			<button id="btn-sync" class="cbi-button cbi-button-neutral" type="button">全部同步</button>
+			<button id="btn-refresh" class="cbi-button cbi-button-neutral" type="button">刷新</button>
+			<span id="msg" class="ipv6fw-msg"></span>
+		</div>
+	</div>
+
+	<div class="ipv6fw-card">
+		<h3>设备规则</h3>
+		<div class="ipv6fw-table-wrap">
+			<table class="ipv6fw-table">
+				<thead>
+					<tr>
+						<th>名称</th>
+						<th>MAC</th>
+						<th>当前 IPv6 地址</th>
+						<th>入站规则</th>
+						<th>出站规则</th>
+						<th>操作</th>
+					</tr>
+				</thead>
+				<tbody id="device-list">
+					<tr><td colspan="6">加载中...</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+
+<script>
+(function () {
+	var urls = {
+		status: '<%=url("admin/services/ipv6fix_firewall/status")%>',
+		add: '<%=url("admin/services/ipv6fix_firewall/add")%>',
+		del: '<%=url("admin/services/ipv6fix_firewall/delete")%>',
+		sync: '<%=url("admin/services/ipv6fix_firewall/sync")%>'
+	};
+
+	function $(id) {
+		return document.getElementById(id);
+	}
+
+	function set_message(text, is_error) {
+		var element = $('msg');
+		element.textContent = text || '';
+		element.className = 'ipv6fw-msg' + (is_error ? ' error' : '');
+	}
+
+	function state_text(value) {
+		return value === '1' ? '已启用' : '未启用';
+	}
+
+	function append_cell(row, text, className) {
+		var cell = document.createElement('td');
+		cell.textContent = text || '-';
+		if (className) {
+			cell.className = className;
+		}
+		row.appendChild(cell);
+	}
+
+	function render(data) {
+		var warning = $('global-warning');
+		if (data.global_rule && data.global_enabled === '1') {
+			warning.textContent = '检测到全局 IPv6 放行规则（firewall.' + data.global_rule
+				+ '，允许所有 IPv6 WAN→LAN 入站）。按 MAC 规则不会额外收紧访问；'
+				+ '如需只允许列表内设备，请先禁用该全局规则。';
+			warning.className = 'ipv6fw-warning show';
+		} else {
+			warning.textContent = '';
+			warning.className = 'ipv6fw-warning';
+		}
+
+		var tbody = $('device-list');
+		tbody.innerHTML = '';
+		var devices = data.devices || [];
+		if (!devices.length) {
+			var empty = document.createElement('tr');
+			var cell = document.createElement('td');
+			cell.colSpan = 6;
+			cell.textContent = '暂无设备规则，请在上方按 MAC 添加。';
+			empty.appendChild(cell);
+			tbody.appendChild(empty);
+			return;
+		}
+
+		devices.forEach(function (device) {
+			var row = document.createElement('tr');
+			append_cell(row, device.name || '-');
+			append_cell(row, device.mac || '-');
+			append_cell(row, device.ipv6 || '未发现（设备可能离线）');
+			append_cell(row, state_text(device.in_state), device.in_state === '1' ? 'ipv6fw-state-ok' : 'ipv6fw-state-off');
+			append_cell(row, state_text(device.out_state), device.out_state === '1' ? 'ipv6fw-state-ok' : 'ipv6fw-state-off');
+
+			var action = document.createElement('td');
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'cbi-button cbi-button-remove';
+			button.textContent = '删除';
+			button.addEventListener('click', function () {
+				if (confirm('删除该设备的 IPv6 防火墙规则？')) {
+					request_delete(device.section);
+				}
+			});
+			action.appendChild(button);
+			row.appendChild(action);
+			tbody.appendChild(row);
+		});
+	}
+
+	function load() {
+		fetch(urls.status, { cache: 'no-store' })
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				if (!data || data.ok === false) {
+					throw new Error('状态读取失败');
+				}
+				render(data);
+			})
+			.catch(function () { set_message('状态读取失败', true); });
+	}
+
+	function request_add() {
+		var mac = $('new-mac').value.trim();
+		var name = $('new-name').value.trim();
+		if (!mac) {
+			set_message('请输入设备 MAC', true);
+			return;
+		}
+		var body = new URLSearchParams();
+		body.set('mac', mac);
+		body.set('name', name);
+		fetch(urls.add, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		})
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message(data.message || '已提交', data.ok === false);
+				if (data.ok !== false) {
+					$('new-mac').value = '';
+					$('new-name').value = '';
+					setTimeout(load, 500);
+				}
+			})
+			.catch(function () { set_message('添加失败', true); });
+	}
+
+	function request_delete(section) {
+		var body = new URLSearchParams();
+		body.set('section', section);
+		fetch(urls.del, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		})
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message(data.message || '已删除', data.ok === false);
+				setTimeout(load, 300);
+			})
+			.catch(function () { set_message('删除失败', true); });
+	}
+
+	function request_sync() {
+		fetch(urls.sync, { method: 'POST' })
+			.then(function (response) { return response.json(); })
+			.then(function (data) {
+				set_message(data.message || '已同步', data.ok === false);
+				setTimeout(load, 300);
+			})
+			.catch(function () { set_message('同步失败', true); });
+	}
+
+	$('btn-add').addEventListener('click', request_add);
+	$('btn-sync').addEventListener('click', request_sync);
+	$('btn-refresh').addEventListener('click', load);
+	load();
+	setInterval(load, 15000);
+})();
+</script>
+
+<%+footer%>

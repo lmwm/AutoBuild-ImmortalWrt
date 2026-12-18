@@ -10,6 +10,7 @@ for file in \
 	"$APP/Makefile" \
 	"$APP/luasrc/controller/ipv6fix.lua" \
 	"$APP/luasrc/view/ipv6fix/index.htm" \
+	"$APP/luasrc/view/ipv6fix/firewall.htm" \
 	"$APP/root/usr/sbin/ipv6fix" \
 	"$APP/root/etc/init.d/ipv6fix" \
 	"$APP/root/etc/hotplug.d/iface/90-ipv6fix" \
@@ -33,9 +34,16 @@ if command -v luac5.1 >/dev/null 2>&1; then
 		|| { echo "[ERROR] Lua syntax: controller/ipv6fix.lua"; exit 1; }
 fi
 
-grep -q '<%+header%>' "$APP/luasrc/view/ipv6fix/index.htm" \
-	|| { echo "[ERROR] template header missing"; exit 1; }
-grep -q '<%+footer%>' "$APP/luasrc/view/ipv6fix/index.htm" \
-	|| { echo "[ERROR] template footer missing"; exit 1; }
+for template in \
+	"$APP/luasrc/view/ipv6fix/index.htm" \
+	"$APP/luasrc/view/ipv6fix/firewall.htm"; do
+	grep -q '<%+header%>' "$template" \
+		|| { echo "[ERROR] template header missing: $template"; exit 1; }
+	grep -q '<%+footer%>' "$template" \
+		|| { echo "[ERROR] template footer missing: $template"; exit 1; }
+done
+
+grep -q 'ipv6fix_firewall' "$APP/luasrc/controller/ipv6fix.lua" \
+	|| { echo "[ERROR] firewall menu entry missing"; exit 1; }
 
 echo "[OK] luci-app-ipv6fix static checks passed"
