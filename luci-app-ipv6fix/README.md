@@ -14,11 +14,24 @@
   - relay 模式下 WAN 设备 `proxy_ndp` 不为 1 时重启。
 - 支持手动「立即修复」与 procd 守护的自动检查。
 - 入口在 LuCI「服务」分类：`服务 -> IPv6 修复`，两个功能用**顶部标签**区分。
+  标签复用 LuCI 标准 `.cbi-tabmenu` 结构（与「网络 → 接口」页一致），不自带标签样式。
 - **IPv6 防火墙规则**：在同一页面「IPv6 防火墙」标签下按设备 MAC 添加/删除放行规则：
   - 入站：`wan -> lan`，`family ipv6`，`dest_ip` 自动取该 MAC 当前全球 IPv6 地址；
   - 出站：`lan -> wan`，`family ipv6`，按 `src_mac` 匹配该设备；
   - 设备地址变化后可由 watchdog 或「全部同步」自动更新。
   - 添加时可用「从设备列表选择」下拉快速选设备，MAC 与名称自动填入。
+
+### 两条规则的作用与重叠说明
+
+| 规则 | 作用 | fw4 条件 |
+|---|---|---|
+| IPv6 入站 `<名称>` | 允许外网主动访问该下游设备（NAS、远程桌面、摄像头等） | `src=wan` `dest=lan` `family=ipv6` `proto=all` `target=ACCEPT`，`dest_ip=<当前全球地址>/128` |
+| IPv6 出站 `<名称>` | 只允许该设备从 LAN 访问外网 | `src=lan` `dest=wan` `family=ipv6` `proto=all` `target=ACCEPT`，`src_mac=<MAC>` |
+
+**重叠提示**：默认配置里 `lan → wan` 区域转发已是 ACCEPT，且通常存在允许全部 IPv6 `wan → lan` 的全局规则
+（如 `firewall.IPV6`）。在这种环境下，按 MAC 规则**是冗余的**；只有在禁用全局 IPv6 入站规则、
+或把 `lan → wan` 转发改为 DROP 之后，这两条规则才真正起到「只放行列表内设备」的作用。
+页面会在检测到全局规则时给出提示。
 
 ## 运行模式（事件驱动，默认不轮询）
 

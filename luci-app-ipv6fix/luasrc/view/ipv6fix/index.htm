@@ -54,40 +54,7 @@
 	color: #c33b3b;
 }
 
-/* 顶部标签页 */
-.ipv6fix-tabs {
-	border-bottom: 1px solid #dfe6ee;
-	display: flex;
-	gap: 2px;
-	margin: 0 0 16px;
-	padding: 0;
-}
-
-.ipv6fix-tab {
-	background: transparent;
-	border: 1px solid transparent;
-	border-bottom: none;
-	border-radius: 8px 8px 0 0;
-	color: #667483;
-	cursor: pointer;
-	font-size: 14px;
-	font-weight: 600;
-	padding: 10px 20px;
-	position: relative;
-	top: 1px;
-}
-
-.ipv6fix-tab:hover {
-	background: #f4f7fb;
-	color: #17212b;
-}
-
-.ipv6fix-tab.active {
-	background: #fff;
-	border-color: #dfe6ee;
-	color: #2878d4;
-}
-
+/* 顶部标签复用 LuCI 标准 .cbi-tabmenu（与接口页一致） */
 .ipv6fix-pane {
 	display: none;
 }
@@ -220,6 +187,50 @@
 	display: block;
 }
 
+.ipv6fix-details {
+	background: #f7f9fb;
+	border: 1px solid #e5ebf1;
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 1.6;
+	margin: 12px 0;
+	padding: 9px 12px;
+}
+
+.ipv6fix-details summary {
+	color: #2878d4;
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.ipv6fix-details-body {
+	color: #344353;
+	margin-top: 8px;
+}
+
+.ipv6fix-details-body p {
+	margin: 0 0 8px;
+}
+
+.ipv6fix-details-body code {
+	background: #eef3f8;
+	border-radius: 4px;
+	padding: 0 4px;
+}
+
+[data-darkmode="true"] .ipv6fix-details {
+	background: #111820;
+	border-color: #344353;
+}
+
+[data-darkmode="true"] .ipv6fix-details-body {
+	color: #dce8f5;
+}
+
+[data-darkmode="true"] .ipv6fix-details-body code {
+	background: #243242;
+}
+
 [data-darkmode="true"] .ipv6fix-card {
 	background: #18212b;
 	border-color: #344353;
@@ -240,25 +251,6 @@
 	background: #111820;
 	border-color: #344353;
 	color: #dce8f5;
-}
-
-[data-darkmode="true"] .ipv6fix-tabs {
-	border-color: #344353;
-}
-
-[data-darkmode="true"] .ipv6fix-tab {
-	color: #9eb0c1;
-}
-
-[data-darkmode="true"] .ipv6fix-tab:hover {
-	background: #243242;
-	color: #edf4fb;
-}
-
-[data-darkmode="true"] .ipv6fix-tab.active {
-	background: #18212b;
-	border-color: #344353;
-	color: #62a9f3;
 }
 
 [data-darkmode="true"] .ipv6fix-table th {
@@ -286,17 +278,14 @@
 		margin-top: 8px;
 	}
 
-	.ipv6fix-tab {
-		padding: 9px 12px;
-	}
 }
 </style>
 
 <div class="ipv6fix-page">
-	<div class="ipv6fix-tabs">
-		<button class="ipv6fix-tab active" type="button" data-pane="repair">IPv6 修复</button>
-		<button class="ipv6fix-tab" type="button" data-pane="firewall">IPv6 防火墙</button>
-	</div>
+	<ul class="cbi-tabmenu">
+		<li class="cbi-tab" data-pane="repair"><a href="javascript:;">IPv6 修复</a></li>
+		<li class="cbi-tab-disabled" data-pane="firewall"><a href="javascript:;">IPv6 防火墙</a></li>
+	</ul>
 
 	<!-- ==================== 标签 1：IPv6 修复 ==================== -->
 	<div id="pane-repair" class="ipv6fix-pane active">
@@ -402,6 +391,27 @@
 				按下游设备 MAC 管理 IPv6 入站/出站放行。入站地址自动取自当前 LAN 邻居表；
 				前缀或地址变化后，状态翻转时会自动重新同步，也可点「全部同步」。
 			</p>
+			<details class="ipv6fix-details">
+				<summary>两条规则各自的作用，以及与现有配置的关系</summary>
+				<div class="ipv6fix-details-body">
+					<p><strong>入站规则（IPv6 入站 &lt;名称&gt;）</strong><br>
+					fw4 规则：<code>src=wan</code>、<code>dest=lan</code>、<code>family=ipv6</code>、
+					<code>proto=all</code>、<code>target=ACCEPT</code>，并按该 MAC 当前全球 IPv6 地址
+					写入 <code>dest_ip=&lt;地址&gt;/128</code>。作用是允许外网主动访问这台下游设备
+					（例如 NAS、远程桌面、摄像头）。地址来自邻居表，前缀变化后需要重新同步。</p>
+					<p><strong>出站规则（IPv6 出站 &lt;名称&gt;）</strong><br>
+					fw4 规则：<code>src=lan</code>、<code>dest=wan</code>、<code>family=ipv6</code>、
+					<code>proto=all</code>、<code>target=ACCEPT</code>，并额外用
+					<code>src_mac=&lt;MAC&gt;</code> 限定来源设备。作用是只允许这台设备从 LAN 访问外网。</p>
+					<p><strong>与现有功能的重叠</strong><br>
+					当前系统里已经有两条更宽的放行：<code>lan → wan</code> 的区域转发是 ACCEPT（所有 LAN
+					设备本来就能出网）；同时存在名为 <code>IPV6</code> 的全局规则允许所有 IPv6
+					<code>wan → lan</code> 入站。<strong>因此在这套配置下，按 MAC 规则目前是冗余的</strong>——
+					入站本来就被全局规则放行，出站本来就被区域转发放行。它们只在下面两种场景才有意义：
+					禁用全局 <code>IPV6</code> 规则后，入站只放行列表内设备；或把 <code>lan → wan</code>
+					区域转发改为 DROP 后，出站只放行列表内设备。</p>
+				</div>
+			</details>
 			<div id="global-warning" class="ipv6fix-warning"></div>
 
 			<div class="ipv6fix-form" style="margin-top: 12px;">
@@ -484,11 +494,11 @@
 	}
 
 	function switch_tab(name) {
-		var tabs = document.querySelectorAll('.ipv6fix-tab');
+		var tabs = document.querySelectorAll('.cbi-tabmenu > li[data-pane]');
 		var i;
 		for (i = 0; i < tabs.length; i++) {
-			tabs[i].className = 'ipv6fix-tab' +
-				(tabs[i].getAttribute('data-pane') === name ? ' active' : '');
+			tabs[i].className = tabs[i].getAttribute('data-pane') === name
+				? 'cbi-tab' : 'cbi-tab-disabled';
 		}
 		$('pane-repair').className = 'ipv6fix-pane' + (name === 'repair' ? ' active' : '');
 		$('pane-firewall').className = 'ipv6fix-pane' + (name === 'firewall' ? ' active' : '');
@@ -753,7 +763,7 @@
 	}
 
 	/* ---------------- 事件绑定 ---------------- */
-	var tabs = document.querySelectorAll('.ipv6fix-tab');
+	var tabs = document.querySelectorAll('.cbi-tabmenu > li[data-pane]');
 	var i;
 	for (i = 0; i < tabs.length; i++) {
 		tabs[i].addEventListener('click', function () {

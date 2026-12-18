@@ -41,11 +41,16 @@ TEMPLATE="$APP/luasrc/view/ipv6fix/index.htm"
 grep -q '<%+header%>' "$TEMPLATE" || { echo "[ERROR] template header missing"; exit 1; }
 grep -q '<%+footer%>' "$TEMPLATE" || { echo "[ERROR] template footer missing"; exit 1; }
 
-# 顶部标签：两个标签按钮 + 两个面板
+# 顶部标签：使用 LuCI 标准 cbi-tabmenu（与接口页一致）
+grep -q 'class="cbi-tabmenu"' "$TEMPLATE" \
+	|| { echo "[ERROR] standard cbi-tabmenu missing"; exit 1; }
 grep -q 'data-pane="repair"' "$TEMPLATE" \
 	|| { echo "[ERROR] repair tab missing"; exit 1; }
 grep -q 'data-pane="firewall"' "$TEMPLATE" \
 	|| { echo "[ERROR] firewall tab missing"; exit 1; }
+if grep -qE 'ipv6fix-tabs|ipv6fix-tab[ {"]' "$TEMPLATE"; then
+	echo "[ERROR] custom tab classes should be removed"; exit 1
+fi
 grep -q 'id="pane-repair"' "$TEMPLATE" \
 	|| { echo "[ERROR] repair pane missing"; exit 1; }
 grep -q 'id="pane-firewall"' "$TEMPLATE" \
