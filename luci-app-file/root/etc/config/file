@@ -1,6 +1,15 @@
+# 2026-12-21：设置页已删除，配置固定在 controller 的 fixed_preferences 里，
+# 本文件不再被读取。保留它只是为了让升级/降级时 UCI 结构仍然合法，
+# 其中的值与代码中的固定值保持一致，避免误解。
+#
+#   view_mode              4          默认详情视图
+#   allow_system_operations 1         允许编辑所有真实系统文件（仅 /proc /sys /dev 只读）
+#   show_hidden_files      1          显示隐藏文件
+#   home_dir               /tmp/root  缩略图缓存路径（缩略图关闭，实际不产生缓存）
+#   enable_thumbnails      0          缩略图关闭
 config settings 'main'
-    option view_mode '1'
-    option allow_system_operations '0'
-    option show_hidden_files '0'
-    option home_dir '/tmp/root'
-    option enable_thumbnails '0'
+	option view_mode '4'
+	option allow_system_operations '1'
+	option show_hidden_files '1'
+	option home_dir '/tmp/root'
+	option enable_thumbnails '0'

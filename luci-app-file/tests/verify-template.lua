@@ -9,6 +9,7 @@
 --   --expect-zh          断言模板里每条 <%:...%> 都能翻译成中文，且关键中文文案进入输出
 --   --expect-heading     断言顶部有 <h2 name="content"> 页头标题行且位于主面板之前
 --   --expect-no-about    断言「关于」整块（按钮/对话框/作者/版权）已删除
+--   --expect-no-settings 断言设置页整块（对话框/齿轮/nginx/uhttpd/缩略图控件）已删除
 --   --dump <文件>        把渲染后的 HTML 写到文件（供浏览器验证使用）
 -- 退出码 0 = 编译+执行通过且满足全部断言；非 0 = 失败
 --
@@ -35,6 +36,8 @@ do
       opts.heading = true
     elseif a == "--expect-no-about" then
       opts.no_about = true
+    elseif a == "--expect-no-settings" then
+      opts.no_settings = true
     elseif a == "--dump" then
       i = i + 1
       opts.dump = arg[i]
@@ -216,10 +219,30 @@ if opts.zh then
   io.write(string.format("模板翻译标记 %d 处，未翻译 %d 种\n", total, missing_count))
   check(missing_count == 0, "模板里的 <%:...%> 全部有中文翻译")
   -- 关键界面文案确实进入渲染输出
-  for _, zh in ipairs({ "系统磁盘", "新建文件夹", "设置", "属性", "缩略图缓存保存在该目录" }) do
+  -- 注意：不要断言「缩略图缓存保存在该目录」——那是已删除的「主目录」设置项说明。
+  for _, zh in ipairs({ "系统磁盘", "新建文件夹", "设置", "属性" }) do
     check(out:find(zh, 1, true) ~= nil, "输出含中文文案 " .. zh)
   end
   check(out:find("<%:", 1, true) == nil, "输出没有未渲染的 <%: 标记")
+end
+
+-- 设置页已整体删除：对话框、齿轮按钮、设置/nginx/uhttpd/缩略图相关控件都不得残留
+if opts.no_settings then
+  for _, token in ipairs({
+    'id="fm_settings_dialog"', 'id="fm_settings"', "fm-settings-", "fm_nginx_",
+    "fm_thumbnail_", 'id="fm_thumbnail_dialog"', "save_preferences",
+    "nginx_install_start", "thumbnail_generate_start", "uhttpd_script_timeout",
+    "uhttpd_network_timeout",
+  }) do
+    check(out:find(token, 1, true) == nil, "已移除设置页的 " .. token)
+  end
+  -- 文件管理主功能必须仍在
+  for _, token in ipairs({
+    'id="fm_content"', 'id="fm_address"', 'id="fm_back"', 'id="fm_view"',
+    "function render_directory(data)",
+  }) do
+    check(out:find(token, 1, true) ~= nil, "设置页删除后仍保留 " .. token)
+  end
 end
 
 if failed then

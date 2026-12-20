@@ -18,7 +18,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -62,9 +62,22 @@ endef
 
 # 复刻 luci.mk 的默认 postinst：清 LuCI 缓存并让 rpcd 重新加载菜单/ACL，
 # 否则装完要手动重启 rpcd 才能在 LuCI 菜单里看到新应用。
+# 另外把 uhttpd 超时固定为 600 / 30 秒（设置页已删，超时不再由 UI 调整）。
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
+	if [ -f /etc/config/uhttpd ]; then
+		changed=0
+		cur_script=$$(uci -q get uhttpd.main.script_timeout)
+		cur_net=$$(uci -q get uhttpd.main.network_timeout)
+		[ "$$cur_script" = "600" ] || { uci -q set uhttpd.main.script_timeout='600'; changed=1; }
+		[ "$$cur_net" = "30" ] || { uci -q set uhttpd.main.network_timeout='30'; changed=1; }
+		if [ "$$changed" = "1" ]; then
+			uci -q commit uhttpd
+			/etc/init.d/uhttpd reload >/dev/null 2>&1
+			logger -t luci-app-file "uhttpd timeout set to script=600 network=30"
+		fi
+	fi
 	rm -f /tmp/luci-indexcache.*
 	rm -rf /tmp/luci-modulecache/
 	/etc/init.d/rpcd reload 2>/dev/null

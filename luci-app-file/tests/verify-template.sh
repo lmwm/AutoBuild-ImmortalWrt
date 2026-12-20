@@ -110,6 +110,6 @@ echo "po2lmo 重编产物与仓库 lmo 一致 ($(wc -c < "$LMO") 字节)"
 
 lua "$HERE/verify-template.lua" "$WORK/tpl/parser.so" "$TEMPLATE" \
     --expect-skin --expect-simplified --i18n "$WORK/i18n" --expect-zh \
-    --expect-heading --expect-no-about
+    --expect-heading --expect-no-about --expect-no-settings
 
 echo "[OK] 应用包结构 + 模板引擎 + 精简 UI + 中文语言包验证全部通过"

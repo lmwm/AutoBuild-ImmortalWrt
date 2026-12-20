@@ -1110,188 +1110,6 @@
     padding: 20px;
 }
 
-.fm-settings-body {
-    max-height: calc(100vh - 88px);
-    overflow-y: auto;
-    padding: 16px;
-}
-
-.fm-settings-dialog {
-    width: min(900px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    overflow: hidden;
-}
-
-.fm-settings-dialog .fm-dialog-header {
-    min-height: 48px;
-    padding: 0 12px 0 16px;
-}
-
-.fm-settings-shell {
-    display: grid;
-    grid-template-columns: 170px minmax(0, 1fr);
-    min-height: 420px;
-    overflow: hidden;
-    border: 1px solid var(--fm-border);
-    border-radius: 8px;
-    background: var(--fm-panel);
-    box-shadow: none;
-}
-
-.fm-settings-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 10px;
-    border-right: 1px solid var(--fm-border);
-    background: var(--fm-inset);
-}
-
-.fm-settings-menu-item {
-    display: flex;
-    align-items: center;
-    min-height: 38px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--fm-muted);
-    cursor: pointer;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    text-align: left;
-}
-
-.fm-settings-menu-item:hover {
-    background: var(--fm-hover);
-    color: var(--fm-text);
-}
-
-.fm-settings-menu-item.active {
-    background: var(--fm-accent-soft);
-    color: var(--fm-accent);
-}
-
-.fm-settings-content {
-    min-width: 0;
-}
-
-.fm-settings-panel {
-    display: none;
-    min-height: 100%;
-}
-
-.fm-settings-panel.active {
-    display: flex;
-    flex-direction: column;
-}
-
-.fm-settings-panel-main {
-    flex: 1;
-    min-height: 0;
-}
-
-.fm-settings-row {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    min-width: 0;
-    padding: 18px 16px;
-}
-
-.fm-settings-row + .fm-settings-row {
-    border-top: 1px solid var(--fm-border);
-}
-
-.fm-settings-intro {
-    padding: 18px 16px;
-    border-bottom: 1px solid var(--fm-border);
-}
-
-.fm-settings-intro-title {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.fm-settings-intro-title strong {
-    color: var(--fm-text);
-    font-size: 14px;
-    line-height: 1.45;
-}
-
-.fm-settings-intro-desc {
-    margin-top: 6px;
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.fm-settings-fcm-note {
-    display: none;
-    margin-top: 10px;
-    padding: 9px 11px;
-    border: 1px solid var(--fm-border);
-    border-radius: 6px;
-    background: var(--fm-soft);
-    color: var(--fm-text);
-    font-size: 12px;
-    line-height: 1.55;
-}
-
-.fm-settings-page-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 14px 16px 16px;
-    border-top: 1px solid var(--fm-border);
-}
-
-.fm-nginx-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-}
-
-.fm-nginx-status {
-    display: inline-flex;
-    align-items: center;
-    min-height: 26px;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: var(--fm-soft);
-    color: var(--strength-strong-text, #166534);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.fm-nginx-status.checking {
-    background: var(--fm-inset);
-    color: var(--fm-muted);
-}
-
-.fm-nginx-command {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 32px;
-    min-width: 88px;
-    padding: 0 12px;
-    border: 1px solid var(--fm-border);
-    border-radius: 6px;
-    background: var(--fm-panel);
-    color: var(--fm-text);
-    cursor: pointer;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1;
-    text-align: center;
-}
-
 .fm-nginx-command:hover {
     border-color: var(--fm-accent);
     color: var(--fm-accent);
@@ -1301,237 +1119,6 @@
     border-color: var(--fm-accent);
     background: var(--fm-accent);
     color: var(--text-on-accent, #fff);
-}
-
-.fm-nginx-command:disabled {
-    cursor: default;
-    opacity: 0.55;
-}
-
-.fm-nginx-install-body {
-    padding: 22px 24px 24px;
-}
-
-.fm-nginx-install-copy {
-    margin: 0;
-    color: var(--fm-text);
-    font-size: 13px;
-    line-height: 1.7;
-}
-
-.fm-nginx-install-warning {
-    margin: 12px 0 0;
-    color: var(--strength-medium-text, #805600);
-    font-size: 12px;
-    line-height: 1.6;
-}
-
-.fm-nginx-progress {
-    display: flex;
-    align-items: center;
-    flex-direction: column;
-    gap: 14px;
-    min-height: 88px;
-    text-align: center;
-}
-
-.fm-nginx-spinner {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 auto;
-    border: 3px solid var(--fm-accent-soft);
-    border-top-color: var(--fm-accent);
-    border-radius: 50%;
-    animation: fm-terminal-spin 0.82s linear infinite;
-}
-
-.fm-nginx-progress-text {
-    color: var(--fm-text);
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-.fm-nginx-progress-hint {
-    margin-top: 4px;
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.6;
-    text-align: center;
-}
-
-.fm-settings-copy {
-    min-width: 0;
-    flex: 1;
-}
-
-.fm-settings-label {
-    display: block;
-    color: var(--fm-text);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.45;
-}
-
-.fm-settings-desc {
-    margin-top: 5px;
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.fm-settings-control-wrap {
-    flex: 0 0 auto;
-}
-
-.fm-settings-control {
-    box-sizing: border-box;
-    display: block;
-    width: 172px;
-    min-width: 172px;
-    height: 38px;
-    padding: 0 34px 0 12px;
-    border: 1px solid var(--fm-border);
-    border-radius: 11px;
-    outline: none;
-    background-color: var(--fm-panel);
-    background-image:
-        calc(100% - 18px) calc(50% - 1px),
-        calc(100% - 12px) calc(50% - 1px);
-    background-repeat: no-repeat;
-    background-size: 6px 6px, 6px 6px;
-    color: var(--fm-text);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 38px;
-    vertical-align: middle;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    appearance: none;
-    -webkit-appearance: none;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
-    overflow: hidden;
-}
-
-.fm-settings-control:focus {
-    border-color: var(--fm-accent);
-    box-shadow: 0 0 0 2px var(--fm-accent-soft);
-}
-
-.fm-settings-control:disabled {
-    cursor: default;
-    opacity: 0.55;
-}
-
-.fm-settings-path-control {
-    width: 260px;
-    min-width: 260px;
-    padding-right: 12px;
-    background-image: none;
-    line-height: normal;
-}
-
-.fm-settings-number-control {
-    width: 120px;
-    min-width: 120px;
-    padding-right: 12px;
-    background-image: none;
-    line-height: normal;
-}
-
-.fm-settings-input-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.fm-settings-input-group .fm-settings-number-control {
-    flex: 0 0 auto;
-}
-
-.fm-settings-unit {
-    min-width: 56px;
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.4;
-}
-
-.fm-settings-field-group-title {
-    padding: 14px 16px 0;
-    color: var(--fm-muted);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.5;
-}
-
-.fm-settings-recommend {
-    display: flex;
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    border-bottom: 1px solid var(--fm-border);
-}
-
-.fm-settings-recommend-desc {
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.fm-settings-control-line {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.fm-settings-switch {
-    position: relative;
-    display: inline-flex;
-    width: 38px;
-    height: 22px;
-    flex: 0 0 auto;
-    cursor: pointer;
-}
-
-.fm-settings-switch input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-}
-
-.fm-settings-switch-slider {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    border-radius: 999px;
-    background: var(--surface-contrast, #e9ecef);
-    transition: background-color 160ms ease;
-}
-
-.fm-settings-switch-slider::after {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--fm-panel);
-    box-shadow: var(--section-shadow);
-    transition: transform 160ms ease;
-    content: "";
-}
-
-.fm-settings-switch input:checked + .fm-settings-switch-slider {
-    background: var(--fm-success);
-}
-
-.fm-settings-switch input:checked + .fm-settings-switch-slider::after {
-    transform: translateX(16px);
-}
-
-.fm-settings-switch input:focus + .fm-settings-switch-slider {
-    box-shadow: 0 0 0 2px var(--fm-accent-soft);
 }
 
 .fm-property-icon {
@@ -1587,15 +1174,7 @@
 }
 
 #fm_package_install_dialog,
-#fm_thumbnail_dialog,
 #fm_archive_task_dialog,
-#fm_nginx_install_dialog,
-#fm_nginx_confirm_dialog {
-    width: min(720px, calc(100vw - 32px));
-    height: auto;
-    max-height: min(660px, calc(100vh - 40px));
-}
-
 #fm_text_dialog {
     height: min(760px, calc(100vh - 40px));
     flex-direction: column;
@@ -1715,23 +1294,6 @@
     line-height: 1.58;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-.fm-thumbnail-progress {
-    height: 8px;
-    overflow: hidden;
-    margin-bottom: 12px;
-    border-radius: 999px;
-    background: var(--fm-border);
-}
-
-.fm-thumbnail-progress span {
-    display: block;
-    width: 0;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--fm-accent);
-    transition: width 180ms ease;
 }
 
 .fm-text-tip,
@@ -2311,57 +1873,8 @@
         resize: none;
     }
 
-    .fm-settings-dialog {
-        width: min(100vw - 20px, 760px);
-    }
-
-    .fm-settings-body {
-        padding: 10px;
-    }
-
-    .fm-settings-shell {
-        display: block;
-        min-height: 0;
-    }
-
-    .fm-settings-menu {
-        flex-direction: row;
-        gap: 6px;
-        overflow-x: auto;
-        border-right: 0;
-        border-bottom: 1px solid var(--fm-border);
-    }
-
-    .fm-settings-menu-item {
-        flex: 0 0 auto;
-        min-height: 34px;
-        white-space: nowrap;
-    }
-
-    .fm-settings-row {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 12px;
-    }
-
     #fm_text_dialog {
         height: calc(100vh - 20px);
-    }
-
-    .fm-settings-control-wrap,
-    .fm-settings-switch,
-    .fm-nginx-actions {
-        align-self: flex-end;
-    }
-
-    .fm-settings-intro-title {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .fm-settings-path-control {
-        width: min(100%, 320px);
-        min-width: 0;
     }
 
     .fm-toolbar {
@@ -2481,9 +1994,6 @@
         </button>
         <button id="fm_view" class="fm-tool-button" type="button" title="<%:View%>" aria-label="<%:View%>">
             <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/view.svg')" aria-hidden="true"></span>
-        </button>
-        <button id="fm_settings" class="fm-tool-button" type="button" title="<%:Settings%>" aria-label="<%:Settings%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/settings.svg')" aria-hidden="true"></span>
         </button>
         <div id="fm_address" class="fm-address"></div>
     </div>
@@ -2682,256 +2192,6 @@
     </div>
 </section>
 
-<section id="fm_settings_dialog" class="fm-dialog fm-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_settings_title">
-    <div class="fm-dialog-header">
-        <div id="fm_settings_title" class="fm-dialog-title"><%:Settings%></div>
-        <button class="fm-dialog-close" type="button" aria-label="<%:Close%>">&times;</button>
-    </div>
-    <div class="fm-settings-body">
-        <div class="fm-settings-shell">
-            <div class="fm-settings-menu" role="tablist" aria-label="<%:Settings categories%>">
-                <button id="fm_settings_tab_basic" class="fm-settings-menu-item active" type="button" role="tab" aria-selected="true" aria-controls="fm_settings_panel_basic" data-settings-tab="basic"><%:Basic settings%></button>
-                <button id="fm_settings_tab_nginx" class="fm-settings-menu-item" type="button" role="tab" aria-selected="false" aria-controls="fm_settings_panel_nginx" data-settings-tab="nginx"><%:Web service%></button>
-            </div>
-            <div class="fm-settings-content">
-                <div id="fm_settings_panel_basic" class="fm-settings-panel active" role="tabpanel" aria-labelledby="fm_settings_tab_basic">
-                    <div class="fm-settings-panel-main">
-                        <div class="fm-settings-row">
-                            <div class="fm-settings-copy">
-                                <span class="fm-settings-label"><%:Default view%></span>
-                                <div class="fm-settings-desc"><%:Choose how files and folders are shown when File opens.%></div>
-                            </div>
-                            <div class="fm-settings-control-wrap">
-                                <select id="fm_settings_view_mode" class="fm-settings-control">
-                                    <option value="0"><%:Large icons%></option>
-                                    <option value="1"><%:Medium icons%></option>
-                                    <option value="2"><%:Small icons%></option>
-                                    <option value="3"><%:List%></option>
-                                    <option value="4"><%:Details%></option>
-                                    <option value="5"><%:Tiles%></option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="fm-settings-row">
-                            <div class="fm-settings-copy">
-                                <span class="fm-settings-label"><%:Home directory%></span>
-                                <div class="fm-settings-desc"><%:Thumbnail caches are stored under .cache/pictures in this directory.%></div>
-                            </div>
-                            <div class="fm-settings-control-wrap">
-                                <input id="fm_settings_home_dir" class="fm-settings-control fm-settings-path-control" type="text" placeholder="/tmp/root">
-                            </div>
-                        </div>
-                        <div class="fm-settings-row">
-                            <div class="fm-settings-copy">
-                                <span class="fm-settings-label"><%:System folder operations%></span>
-                                <div class="fm-settings-desc"><%:Allow create, rename, move, upload and delete actions in protected system folders.%></div>
-                            </div>
-                            <label class="fm-settings-switch" for="fm_settings_system_operations">
-                                <input id="fm_settings_system_operations" type="checkbox">
-                                <span class="fm-settings-switch-slider"></span>
-                            </label>
-                        </div>
-                        <div class="fm-settings-row">
-                            <div class="fm-settings-copy">
-                                <span class="fm-settings-label"><%:Show hidden files%></span>
-                                <div class="fm-settings-desc"><%:Show Linux hidden files and folders whose names start with a dot.%></div>
-                            </div>
-                            <label class="fm-settings-switch" for="fm_settings_show_hidden">
-                                <input id="fm_settings_show_hidden" type="checkbox">
-                                <span class="fm-settings-switch-slider"></span>
-                            </label>
-                        </div>
-                        <div class="fm-settings-row">
-                            <div class="fm-settings-copy">
-                                <span class="fm-settings-label"><%:Thumbnails%></span>
-                                <div class="fm-settings-desc"><%:Show cached image thumbnails in icon and tile views. Thumbnails only support image folders. After enabling this option, you can generate thumbnails in image folders.%></div>
-                            </div>
-                            <label class="fm-settings-switch" for="fm_settings_thumbnails">
-                                <input id="fm_settings_thumbnails" type="checkbox">
-                                <span class="fm-settings-switch-slider"></span>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="fm-settings-page-actions">
-                        <button id="fm_settings_basic_cancel" class="fm-dialog-action" type="button"><%:Cancel%></button>
-                        <button id="fm_settings_basic_save" class="fm-dialog-action primary" type="button"><%:Save%></button>
-                    </div>
-                </div>
-                <div id="fm_settings_panel_nginx" class="fm-settings-panel" role="tabpanel" aria-labelledby="fm_settings_tab_nginx">
-                    <div class="fm-settings-panel-main">
-                        <div class="fm-settings-intro">
-                            <div class="fm-settings-intro-title">
-                                <strong id="fm_web_server_title">Nginx</strong>
-                                <div class="fm-nginx-actions">
-                                    <span id="fm_nginx_status" class="fm-nginx-status checking"><%:Checking%></span>
-                                    <button id="fm_nginx_install" class="fm-nginx-command primary" type="button" style="display:none"><%:Install%></button>
-                                </div>
-                            </div>
-                            <div class="fm-settings-intro-desc"><%:A high-performance web server that improves video playback and file operation performance.%></div>
-                            <div id="fm_nginx_fcm_note" class="fm-settings-fcm-note"><%:This system is FanchmWrt. The default web server has already been optimized for basic file management and video playback, so switching to Nginx is not required.%></div>
-                        </div>
-                        <div id="fm_nginx_options">
-                            <div class="fm-settings-recommend">
-                                <button id="fm_nginx_recommend" class="fm-nginx-command primary" type="button"><%:Use recommended configuration%></button>
-                                <div class="fm-settings-recommend-desc"><%:Default configuration may keep upload and download limits. Recommended configuration can remove some limits.%></div>
-                            </div>
-                            <div class="fm-settings-field-group-title"><%:Nginx parameters%></div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label"><%:Client request body size%></span>
-                                    <div class="fm-settings-desc"><%:Set client_max_body_size in megabytes. Enter 0 for unlimited.%></div>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <div class="fm-settings-input-group">
-                                        <input id="fm_settings_client_max_body_size" class="fm-settings-control fm-settings-number-control" type="number" min="0" max="1024" step="1">
-                                        <span id="fm_client_max_body_size_unit" class="fm-settings-unit">M</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label"><%:File upload buffering%></span>
-                                    <div class="fm-settings-desc"><%:When enabled, uploaded files are buffered before being written to disk.%></div>
-                                </div>
-                                <label class="fm-settings-switch" for="fm_settings_uwsgi_request_buffering">
-                                    <input id="fm_settings_uwsgi_request_buffering" type="checkbox">
-                                    <span class="fm-settings-switch-slider"></span>
-                                </label>
-                            </div>
-                            <div class="fm-settings-field-group-title"><%:uWSGI parameters%></div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">reload-on-as</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <div class="fm-settings-control-line">
-                                        <label class="fm-settings-switch" for="fm_settings_reload_on_as_enabled">
-                                            <input id="fm_settings_reload_on_as_enabled" type="checkbox">
-                                            <span class="fm-settings-switch-slider"></span>
-                                        </label>
-                                        <input id="fm_settings_reload_on_as" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">reload-on-rss</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <div class="fm-settings-control-line">
-                                        <label class="fm-settings-switch" for="fm_settings_reload_on_rss_enabled">
-                                            <input id="fm_settings_reload_on_rss_enabled" type="checkbox">
-                                            <span class="fm-settings-switch-slider"></span>
-                                        </label>
-                                        <input id="fm_settings_reload_on_rss" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">post-buffering</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <input id="fm_settings_post_buffering" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">limit-as</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <input id="fm_settings_limit_as" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">reload-mercy</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <input id="fm_settings_reload_mercy" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label">buffer-size</span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <input id="fm_settings_buffer_size" class="fm-settings-control fm-settings-number-control" type="number" step="1">
-                                </div>
-                            </div>
-                        </div>
-                        <div id="fm_uhttpd_options" style="display:none">
-                            <div class="fm-settings-intro">
-                                <div class="fm-settings-intro-title">
-                                    <strong>uhttpd</strong>
-                                </div>
-                                <div class="fm-settings-intro-desc"><%:If large file uploads fail, increase the timeout values.%></div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label"><%:Script timeout%></span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <div class="fm-settings-input-group">
-                                        <input id="fm_settings_uhttpd_script_timeout" class="fm-settings-control fm-settings-number-control" type="number" min="0" step="1">
-                                        <span class="fm-settings-unit"><%:Seconds%></span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fm-settings-row">
-                                <div class="fm-settings-copy">
-                                    <span class="fm-settings-label"><%:Network timeout%></span>
-                                </div>
-                                <div class="fm-settings-control-wrap">
-                                    <div class="fm-settings-input-group">
-                                        <input id="fm_settings_uhttpd_network_timeout" class="fm-settings-control fm-settings-number-control" type="number" min="0" step="1">
-                                        <span class="fm-settings-unit"><%:Seconds%></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="fm_nginx_page_actions" class="fm-settings-page-actions">
-                        <button id="fm_settings_nginx_cancel" class="fm-dialog-action" type="button"><%:Cancel%></button>
-                        <button id="fm_settings_nginx_save" class="fm-dialog-action primary" type="button"><%:Save%></button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section id="fm_nginx_confirm_dialog" class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_nginx_confirm_title">
-    <div class="fm-dialog-header">
-        <div id="fm_nginx_confirm_title" class="fm-dialog-title"><%:Install Nginx%></div>
-        <button class="fm-dialog-close" type="button" aria-label="<%:Close%>">&times;</button>
-    </div>
-    <div class="fm-nginx-install-body">
-        <p class="fm-nginx-install-copy"><%:Install Nginx now?%></p>
-        <p class="fm-nginx-install-warning"><%:Installing Nginx will replace the current web server. After installation, the web service will restart and you must access the management interface through HTTPS.%></p>
-        <div class="fm-dialog-actions">
-            <button id="fm_nginx_confirm_cancel" class="fm-dialog-action" type="button"><%:Cancel%></button>
-            <button id="fm_nginx_confirm_start" class="fm-dialog-action primary" type="button"><%:Install%></button>
-        </div>
-    </div>
-</section>
-
-<section id="fm_nginx_install_dialog" class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_nginx_install_title">
-    <div class="fm-dialog-header">
-        <div id="fm_nginx_install_title" class="fm-dialog-title"><%:Installing Nginx%></div>
-    </div>
-    <div class="fm-nginx-install-body">
-        <div class="fm-nginx-progress">
-            <div id="fm_nginx_spinner" class="fm-nginx-spinner" aria-hidden="true"></div>
-            <div id="fm_nginx_install_text" class="fm-nginx-progress-text"><%:Installing Nginx, please wait.%></div>
-        </div>
-        <div id="fm_nginx_install_hint" class="fm-nginx-progress-hint"><%:The web interface may be interrupted during installation. After installation, the login page will be reopened. If it cannot be accessed, please try again later.%></div>
-        <div id="fm_nginx_install_actions" class="fm-dialog-actions" style="display:none">
-            <button id="fm_nginx_install_done" class="fm-dialog-action primary" type="button"><%:Close%></button>
-        </div>
-    </div>
-</section>
-
 <section id="fm_overwrite_dialog" class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_overwrite_title">
     <div class="fm-dialog-header">
         <div id="fm_overwrite_title" class="fm-dialog-title"><%:Replace existing files%></div>
@@ -3074,30 +2334,6 @@
     </div>
 </section>
 
-<section id="fm_thumbnail_dialog" class="fm-dialog fm-text-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_thumbnail_title">
-    <div class="fm-dialog-header">
-        <div id="fm_thumbnail_title" class="fm-dialog-title"><%:Generating thumbnails%></div>
-        <button id="fm_thumbnail_close" class="fm-dialog-close" type="button" aria-label="<%:Close%>">&times;</button>
-    </div>
-    <div class="fm-package-install-body">
-        <div id="fm_thumbnail_status" class="fm-package-status">-</div>
-        <div class="fm-thumbnail-progress"><span id="fm_thumbnail_progress_bar"></span></div>
-        <div class="fm-package-list">
-            <div class="fm-package-label"><%:Path%></div><div id="fm_thumbnail_path" class="fm-package-value">-</div>
-            <div class="fm-package-label"><%:Current file%></div><div id="fm_thumbnail_current" class="fm-package-value">-</div>
-            <div class="fm-package-label"><%:Progress%></div><div id="fm_thumbnail_progress_text" class="fm-package-value">-</div>
-            <div class="fm-package-label"><%:Generated%></div><div id="fm_thumbnail_success" class="fm-package-value">-</div>
-            <div class="fm-package-label"><%:Cached%></div><div id="fm_thumbnail_cached" class="fm-package-value">-</div>
-            <div class="fm-package-label"><%:Failed%></div><div id="fm_thumbnail_failed" class="fm-package-value">-</div>
-        </div>
-        <pre id="fm_thumbnail_log" class="fm-package-log"><%:No log yet%></pre>
-        <div class="fm-dialog-actions">
-            <button id="fm_thumbnail_install_tool" class="fm-dialog-action primary" type="button" style="display:none"><%:Install GraphicsMagick%></button>
-            <button id="fm_thumbnail_done" class="fm-dialog-action primary" type="button"><%:Close%></button>
-        </div>
-    </div>
-</section>
-
 <section id="fm_text_dialog" class="fm-dialog fm-text-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_text_title">
     <div class="fm-dialog-header">
         <div id="fm_text_title" class="fm-dialog-title"><%:Edit text%></div>
@@ -3234,18 +2470,12 @@
         terminal_info: '<%=url("admin/local_fs/terminal_info")%>',
         terminal_tool_install_start: '<%=url("admin/local_fs/terminal_tool_install_start")%>',
         preferences: '<%=url("admin/local_fs/preferences")%>',
-        save_preferences: '<%=url("admin/local_fs/save_preferences")%>',
-        nginx_install_start: '<%=url("admin/local_fs/nginx_install_start")%>',
         list: '<%=url("admin/local_fs/list")%>',
         download: '<%=url("admin/local_fs/download")%>',
         read_text: '<%=url("admin/local_fs/read_text")%>',
         read_binary: '<%=url("admin/local_fs/read_binary")%>',
         save_text: '<%=url("admin/local_fs/save_text")%>',
         image: '<%=url("admin/local_fs/image")%>',
-        thumbnail: '<%=url("admin/local_fs/thumbnail")%>',
-        thumbnail_generate_start: '<%=url("admin/local_fs/thumbnail_generate_start")%>',
-        thumbnail_generate_status: '<%=url("admin/local_fs/thumbnail_generate_status")%>',
-        thumbnail_tool_install_start: '<%=url("admin/local_fs/thumbnail_tool_install_start")%>',
         pdf: '<%=url("admin/local_fs/pdf")%>',
         video: '<%=url("admin/local_fs/video")%>',
         video_check: '<%=url("admin/local_fs/video_check")%>',
@@ -3378,24 +2608,6 @@
         clipboard_empty: '<%:Clipboard is empty%>',
         paste_complete: '<%:Paste complete%>',
         select_destination: '<%:Select destination folder%>',
-        settings: '<%:Settings%>',
-        default_view: '<%:Default view%>',
-        home_dir: '<%:Home directory%>',
-        system_folder_operations: '<%:System folder operations%>',
-        show_hidden_files: '<%:Show hidden files%>',
-        thumbnails: '<%:Thumbnails%>',
-        thumbnails_desc: '<%:Show cached image thumbnails in icon and tile views. Thumbnails only support image folders. After enabling this option, you can generate thumbnails in image folders.%>',
-        generate_thumbnails: '<%:Generate thumbnails%>',
-        generating_thumbnails: '<%:Generating thumbnails%>',
-        thumbnail_success: '<%:Thumbnail generation complete%>',
-        thumbnail_failed: '<%:Thumbnail generation failed%>',
-        thumbnail_busy: '<%:Another thumbnail generation task is already running%>',
-        thumbnail_command_missing: '<%:GraphicsMagick command not found%>',
-        thumbnail_tool_required: '<%:GraphicsMagick is required to generate thumbnails%>',
-        install_graphicsmagick: '<%:Install GraphicsMagick%>',
-        graphicsmagick_installed: '<%:GraphicsMagick is already installed%>',
-        thumbnail_task_not_found: '<%:Thumbnail task not found%>',
-        preparing_thumbnails: '<%:Preparing thumbnails%>',
         current_file: '<%:Current file%>',
         progress: '<%:Progress%>',
         generated: '<%:Generated%>',
@@ -3414,7 +2626,6 @@
         installing_nginx: '<%:Installing Nginx, please wait.%>',
         nginx_restart_countdown: '<%:Installing, please wait, %d seconds remaining.%>',
         nginx_install_failed: '<%:Nginx installation failed%>',
-        web_server_settings_saved: '<%:Web service configuration saved%>',
         system_folder_blocked: '<%:System folder operations are disabled%>',
         uploaded: '<%:Uploaded%>',
         buffered: '<%:Buffered%>',
@@ -3452,44 +2663,15 @@
         install_terminal_tool: '<%:Install terminal plugin%>',
         web_service: '<%:Web service%>'
     };
+    // 只锁虚拟文件系统：它们不是磁盘上的真实文件，写入会直接触发内核错误甚至死机。
+    // 其余系统目录（/bin /sbin /usr/* /lib64 /overlay /rom）都是真实文件，按用户要求全部放开。
     var system_folder_paths = {
-        '/bin': true,
-        '/sbin': true,
         '/proc': true,
-        '/dev': true,
-        '/usr/bin': true,
-        '/usr/sbin': true,
-        '/usr/lib': true,
-        '/usr/lib64': true,
         '/sys': true,
-        '/lib64': true,
-        '/overlay': true,
-        '/rom': true
+        '/dev': true
     };
     var state = {
         preferences: {
-            view_mode: 1,
-            allow_system_operations: 0,
-            show_hidden_files: 0,
-            home_dir: '/tmp/root',
-            enable_thumbnails: 0,
-            uwsgi_request_buffering: 0,
-            client_max_body_size: 128,
-            uwsgi_config_available: false,
-            'reload-on-as': 256,
-            'reload-on-as_enabled': 0,
-            'reload-on-rss': 192,
-            'reload-on-rss_enabled': 0,
-            'post-buffering': 8192,
-            'limit-as': 1000,
-            'reload-mercy': 8,
-            'buffer-size': 10000,
-            uhttpd_config_available: false,
-            uhttpd_script_timeout: 600,
-            uhttpd_network_timeout: 600,
-            web_server: 'unknown',
-            nginx_running: false,
-            fcm: 0
         },
         current: null,
         current_directory_data: null,
@@ -3529,12 +2711,7 @@
         archive_poll_timer: null,
         archive_items: [],
         archive_task: null,
-        nginx_installing: false,
-        nginx_install_task: null,
         nginx_install_countdown_timer: null,
-        thumbnail_poll_timer: null,
-        thumbnail_task: null,
-        thumbnail_path: '',
         terminal_context: null,
         terminal_check_timer: null,
         terminal_url: '',
@@ -3692,12 +2869,6 @@
         return path === root || path.indexOf(root + '/') === 0;
     }
 
-    function view_mode_to_value(mode) {
-        var modes = ['large', 'medium', 'small', 'list', 'details', 'tile'];
-        var index = modes.indexOf(mode);
-        return index >= 0 ? index : 1;
-    }
-
     function value_to_view_mode(value) {
         var modes = ['large', 'medium', 'small', 'list', 'details', 'tile'];
         var index = Number(value);
@@ -3718,53 +2889,6 @@
             return item.preview;
         }
         return 'file';
-    }
-
-    function thumbnails_enabled_for_view() {
-        return ['large', 'medium', 'small', 'tile'].indexOf(state.view_mode) >= 0;
-    }
-
-    function should_use_thumbnail(item, kind) {
-        return kind === 'file' &&
-            state.preferences.enable_thumbnails === 1 &&
-            thumbnails_enabled_for_view() &&
-            item.preview === 'image' &&
-            item.thumbnail_available === true;
-    }
-
-    function thumbnail_url(item) {
-        return api.thumbnail + '?path=' + encodeURIComponent(item.path) +
-            '&v=' + encodeURIComponent(String(item.size || 0) + '-' + String(item.mtime || 0));
-    }
-
-    function thumbnail_frame_size(frame) {
-        var rect = frame.getBoundingClientRect ? frame.getBoundingClientRect() : null;
-        var width = rect && rect.width ? rect.width : frame.clientWidth;
-        var height = rect && rect.height ? rect.height : frame.clientHeight;
-        if (!width || !height) {
-            if (state.view_mode === 'large') {
-                width = height = 72;
-            } else if (state.view_mode === 'small') {
-                width = height = 22;
-            } else {
-                width = height = 44;
-            }
-        }
-        return { width: width, height: height };
-    }
-
-    function fit_thumbnail_image(image, frame) {
-        var natural_width = image.naturalWidth || 0;
-        var natural_height = image.naturalHeight || 0;
-        if (!natural_width || !natural_height) {
-            return;
-        }
-        var size = thumbnail_frame_size(frame);
-        var scale = Math.min(size.width / natural_width, size.height / natural_height);
-        image.style.width = Math.max(1, Math.round(natural_width * scale)) + 'px';
-        image.style.height = Math.max(1, Math.round(natural_height * scale)) + 'px';
-        image.style.maxWidth = 'none';
-        image.style.maxHeight = 'none';
     }
 
     function package_ext_value(ext, path) {
@@ -3963,6 +3087,11 @@
         request_archive_write(api.archive_extract_start, { path: item.path }, start_archive_progress);
     }
 
+    /*
+     * 只读判定：仅虚拟文件系统（/proc /sys /dev）不可写。
+     * 它们不是磁盘上的真实文件，写入会直接触发内核错误甚至死机；
+     * 其余系统目录（/bin /sbin /usr/* /lib64 /overlay /rom）按用户要求全部放开。
+     */
     function is_system_folder(path) {
         var current_path = String(path || '');
         for (var root in system_folder_paths) {
@@ -3974,7 +3103,7 @@
     }
 
     function can_modify_system_path(path) {
-        return state.preferences.allow_system_operations === 1 || !is_system_folder(path);
+        return !is_system_folder(path);
     }
 
     function can_modify_item(item) {
@@ -4062,104 +3191,19 @@
         button.title = disabled && reason ? reason : '';
     }
 
-    function normalize_integer_setting(value, fallback) {
-        var number = Number(value);
-        return isNaN(number) ? fallback : Math.floor(number);
-    }
-
+    /*
+     * 偏好：设置页已删除，配置由后端固定（见 controller 的 fixed_preferences）：
+     *   view_mode=4(详情) allow_system_operations=1 show_hidden_files=1
+     *   enable_thumbnails=0 home_dir=/tmp/root
+     * 这里只保留前端需要用到的两份状态：视图模式（工具栏仍可临时切换）
+     * 与系统目录权限（固定为允许，用于按钮可用性判断）。
+     */
     function apply_preferences(data) {
         var view_value = Number(data && data.view_mode);
-        var allow_value = Number(data && data.allow_system_operations);
-        var hidden_value = Number(data && data.show_hidden_files);
-        var thumbnail_value = Number(data && data.enable_thumbnails);
-        var request_buffering_value = Number(data && data.uwsgi_request_buffering);
-        var body_size_value = Number(data && data.client_max_body_size);
-        state.preferences.view_mode = isNaN(view_value) ? 1 : view_value;
-        state.preferences.allow_system_operations = allow_value === 1 ? 1 : 0;
-        state.preferences.show_hidden_files = hidden_value === 1 ? 1 : 0;
-        state.preferences.enable_thumbnails = thumbnail_value === 1 ? 1 : 0;
-        state.preferences.uwsgi_request_buffering = request_buffering_value === 1 ? 1 : 0;
-        state.preferences.client_max_body_size =
-            isNaN(body_size_value) ? 128 : Math.max(0, Math.min(1024, Math.floor(body_size_value)));
-        state.preferences.uwsgi_config_available = data && data.uwsgi_config_available === true;
-        state.preferences['reload-on-as'] =
-            normalize_integer_setting(data && data['reload-on-as'], state.preferences['reload-on-as']);
-        state.preferences['reload-on-as_enabled'] =
-            Number(data && data['reload-on-as_enabled']) === 1 ? 1 : 0;
-        state.preferences['reload-on-rss'] =
-            normalize_integer_setting(data && data['reload-on-rss'], state.preferences['reload-on-rss']);
-        state.preferences['reload-on-rss_enabled'] =
-            Number(data && data['reload-on-rss_enabled']) === 1 ? 1 : 0;
-        state.preferences['post-buffering'] =
-            normalize_integer_setting(data && data['post-buffering'], state.preferences['post-buffering']);
-        state.preferences['limit-as'] =
-            normalize_integer_setting(data && data['limit-as'], state.preferences['limit-as']);
-        state.preferences['reload-mercy'] =
-            normalize_integer_setting(data && data['reload-mercy'], state.preferences['reload-mercy']);
-        state.preferences['buffer-size'] =
-            normalize_integer_setting(data && data['buffer-size'], state.preferences['buffer-size']);
-        state.preferences.uhttpd_config_available = data && data.uhttpd_config_available === true;
-        state.preferences.uhttpd_script_timeout =
-            normalize_integer_setting(data && data.uhttpd_script_timeout, state.preferences.uhttpd_script_timeout);
-        state.preferences.uhttpd_network_timeout =
-            normalize_integer_setting(data && data.uhttpd_network_timeout, state.preferences.uhttpd_network_timeout);
-        state.preferences.home_dir = data && data.home_dir ? String(data.home_dir) : '/tmp/root';
-        if (data && data.web_server) {
-            state.preferences.web_server = String(data.web_server);
+        if (!isNaN(view_value) && view_value >= 0 && view_value <= 5) {
+            state.preferences.view_mode = view_value;
+            state.view_mode = value_to_view_mode(view_value);
         }
-        if (data && data.nginx_running !== undefined) {
-            state.preferences.nginx_running = data.nginx_running === true || Number(data.nginx_running) === 1;
-        }
-        if (data && data.fcm !== undefined) {
-            state.preferences.fcm = Number(data.fcm) === 1 ? 1 : 0;
-        }
-        state.view_mode = value_to_view_mode(state.preferences.view_mode);
-    }
-
-    function save_preferences(options, success_message, on_ok, on_error) {
-        var section = options && (options.section === 'nginx' || options.section === 'web_server') ? 'web_server' : 'basic';
-        var payload = { section: section };
-        if (section === 'web_server') {
-            payload.uwsgi_request_buffering = options && options.uwsgi_request_buffering !== undefined ?
-                options.uwsgi_request_buffering : state.preferences.uwsgi_request_buffering;
-            payload.client_max_body_size = options && options.client_max_body_size !== undefined ?
-                options.client_max_body_size : state.preferences.client_max_body_size;
-            payload['reload-on-as_enabled'] = options && options['reload-on-as_enabled'] !== undefined ?
-                options['reload-on-as_enabled'] : state.preferences['reload-on-as_enabled'];
-            payload['reload-on-as'] = options && options['reload-on-as'] !== undefined ?
-                options['reload-on-as'] : state.preferences['reload-on-as'];
-            payload['reload-on-rss_enabled'] = options && options['reload-on-rss_enabled'] !== undefined ?
-                options['reload-on-rss_enabled'] : state.preferences['reload-on-rss_enabled'];
-            payload['reload-on-rss'] = options && options['reload-on-rss'] !== undefined ?
-                options['reload-on-rss'] : state.preferences['reload-on-rss'];
-            payload['post-buffering'] = options && options['post-buffering'] !== undefined ?
-                options['post-buffering'] : state.preferences['post-buffering'];
-            payload['limit-as'] = options && options['limit-as'] !== undefined ?
-                options['limit-as'] : state.preferences['limit-as'];
-            payload['reload-mercy'] = options && options['reload-mercy'] !== undefined ?
-                options['reload-mercy'] : state.preferences['reload-mercy'];
-            payload['buffer-size'] = options && options['buffer-size'] !== undefined ?
-                options['buffer-size'] : state.preferences['buffer-size'];
-            payload.uhttpd_script_timeout = options && options.uhttpd_script_timeout !== undefined ?
-                options.uhttpd_script_timeout : state.preferences.uhttpd_script_timeout;
-            payload.uhttpd_network_timeout = options && options.uhttpd_network_timeout !== undefined ?
-                options.uhttpd_network_timeout : state.preferences.uhttpd_network_timeout;
-        } else {
-            payload.view_mode = options && options.view_mode !== undefined ? options.view_mode : state.preferences.view_mode;
-            payload.allow_system_operations = options && options.allow_system_operations !== undefined ?
-                options.allow_system_operations : state.preferences.allow_system_operations;
-            payload.show_hidden_files = options && options.show_hidden_files !== undefined ?
-                options.show_hidden_files : state.preferences.show_hidden_files;
-            payload.home_dir = options && options.home_dir !== undefined ? options.home_dir : state.preferences.home_dir;
-            payload.enable_thumbnails = options && options.enable_thumbnails !== undefined ?
-                options.enable_thumbnails : state.preferences.enable_thumbnails;
-        }
-        request_write(api.save_preferences, payload, success_message || '', function(data) {
-            apply_preferences(data || payload);
-            if (on_ok) {
-                on_ok(data || payload);
-            }
-        }, on_error);
     }
 
     function load_preferences(on_done) {
@@ -4850,29 +3894,7 @@
         image.alt = '';
         image.draggable = false;
         var icon_node = image;
-        if (should_use_thumbnail(item, kind)) {
-            var frame = document.createElement('span');
-            frame.className = 'fm-item-icon fm-item-thumbnail-frame';
-            image.className = 'fm-item-thumbnail-image';
-            image.onload = function() {
-                fit_thumbnail_image(image, frame);
-            };
-            image.onerror = function() {
-                var fallback = document.createElement('img');
-                fallback.className = 'fm-item-icon';
-                fallback.src = fallback_icon;
-                fallback.alt = '';
-                fallback.draggable = false;
-                if (frame.parentNode) {
-                    frame.parentNode.replaceChild(fallback, frame);
-                }
-            };
-            image.src = thumbnail_url(item);
-            frame.appendChild(image);
-            icon_node = frame;
-        } else {
-            image.src = fallback_icon;
-        }
+        image.src = fallback_icon;
         var copy = document.createElement('div');
         copy.className = 'fm-item-copy';
         var name = document.createElement('div');
@@ -5317,19 +4339,6 @@
         header.appendChild(title);
         var items = sorted_directory_items((data.items || []).map(prepare_file_item), data.path);
         var image_count = items.filter(function(item) { return item.preview === 'image'; }).length;
-        if (state.preferences.enable_thumbnails === 1 && image_count > 0) {
-            var actions = document.createElement('div');
-            actions.className = 'fm-directory-actions';
-            var thumb_button = document.createElement('button');
-            thumb_button.type = 'button';
-            thumb_button.className = 'fm-directory-action';
-            thumb_button.textContent = labels.generate_thumbnails + ' (' + image_count + ')';
-            thumb_button.addEventListener('click', function() {
-                start_thumbnail_generation(data.path);
-            });
-            actions.appendChild(thumb_button);
-            header.appendChild(actions);
-        }
         content.appendChild(header);
         if (!items.length) {
             var empty = document.createElement('div');
@@ -5809,7 +4818,11 @@
         open_modal('fm_delete_dialog');
     }
 
-    function set_view_mode(mode, persist) {
+    /*
+     * 视图模式：设置页已删除、后端 view_mode 固定为 4（详情），
+     * 这里的切换只影响当前页面（工具栏「查看」菜单仍可使用），刷新后回到固定默认。
+     */
+    function set_view_mode(mode) {
         var modes = ['large', 'medium', 'small', 'list', 'details', 'tile'];
         if (modes.indexOf(mode) < 0) {
             return;
@@ -5817,327 +4830,8 @@
         state.view_mode = mode;
         hide_context_menus();
         refresh_current();
-        if (persist !== false) {
-            state.preferences.view_mode = view_mode_to_value(mode);
-            save_preferences({ section: 'basic', view_mode: state.preferences.view_mode });
-        }
     }
 
-    function set_settings_tab(tab) {
-        var next_tab = tab === 'nginx' ? 'nginx' : 'basic';
-        var tabs = document.querySelectorAll('[data-settings-tab]');
-        for (var i = 0; i < tabs.length; i++) {
-            var active = tabs[i].getAttribute('data-settings-tab') === next_tab;
-            tabs[i].classList.toggle('active', active);
-            tabs[i].setAttribute('aria-selected', active ? 'true' : 'false');
-        }
-        document.getElementById('fm_settings_panel_basic').classList.toggle('active', next_tab === 'basic');
-        document.getElementById('fm_settings_panel_nginx').classList.toggle('active', next_tab === 'nginx');
-    }
-
-    function render_nginx_settings() {
-        var web_server = state.preferences.web_server || 'unknown';
-        var running = state.preferences.nginx_running === true || web_server === 'nginx';
-        var uhttpd_running = !running && web_server === 'uhttpd';
-        var title = document.getElementById('fm_web_server_title');
-        var status = document.getElementById('fm_nginx_status');
-        var install = document.getElementById('fm_nginx_install');
-        var options = document.getElementById('fm_nginx_options');
-        var uhttpd_options = document.getElementById('fm_uhttpd_options');
-        var actions = document.getElementById('fm_nginx_page_actions');
-        var fcm_note = document.getElementById('fm_nginx_fcm_note');
-        title.textContent = 'Nginx';
-        status.textContent = running ? labels.installed : labels.not_installed;
-        status.style.display = 'inline-flex';
-        status.classList.toggle('checking', false);
-        install.style.display = running ? 'none' : 'inline-flex';
-        options.style.display = running ? 'block' : 'none';
-        uhttpd_options.style.display = uhttpd_running ? 'block' : 'none';
-        actions.style.display = running || uhttpd_running ? 'flex' : 'none';
-        fcm_note.style.display = !running && state.preferences.fcm === 1 ? 'block' : 'none';
-    }
-
-    function refresh_nginx_settings() {
-        var status = document.getElementById('fm_nginx_status');
-        status.textContent = labels.checking;
-        status.style.display = 'inline-flex';
-        status.classList.toggle('checking', true);
-        document.getElementById('fm_nginx_install').style.display = 'none';
-        document.getElementById('fm_uhttpd_options').style.display = 'none';
-        document.getElementById('fm_nginx_fcm_note').style.display = 'none';
-        $.ajax({
-            url: api.preferences,
-            type: 'GET',
-            data: { _: Date.now() },
-            dataType: 'json',
-            success: function(res) {
-                if (res && res.code === 0) {
-                    apply_preferences(res.data || {});
-                }
-                render_nginx_settings();
-            },
-            error: render_nginx_settings
-        });
-    }
-
-    function form_integer_value(id, fallback) {
-        var value = $.trim(document.getElementById(id).value || '');
-        return value === '' ? fallback : normalize_integer_setting(value, fallback);
-    }
-
-    function render_nginx_body_size_unit() {
-        var value = form_integer_value(
-            'fm_settings_client_max_body_size',
-            state.preferences.client_max_body_size
-        );
-        document.getElementById('fm_client_max_body_size_unit').textContent =
-            value === 0 ? labels.unlimited : 'M';
-    }
-
-    function sync_uwsgi_toggle_inputs() {
-        document.getElementById('fm_settings_reload_on_as').disabled =
-            !document.getElementById('fm_settings_reload_on_as_enabled').checked;
-        document.getElementById('fm_settings_reload_on_rss').disabled =
-            !document.getElementById('fm_settings_reload_on_rss_enabled').checked;
-    }
-
-    function populate_settings_dialog() {
-        document.getElementById('fm_settings_view_mode').value = String(state.preferences.view_mode);
-        document.getElementById('fm_settings_home_dir').value = state.preferences.home_dir || '/tmp/root';
-        document.getElementById('fm_settings_system_operations').checked = state.preferences.allow_system_operations === 1;
-        document.getElementById('fm_settings_show_hidden').checked = state.preferences.show_hidden_files === 1;
-        document.getElementById('fm_settings_thumbnails').checked = state.preferences.enable_thumbnails === 1;
-        document.getElementById('fm_settings_uwsgi_request_buffering').checked =
-            state.preferences.uwsgi_request_buffering === 1;
-        document.getElementById('fm_settings_client_max_body_size').value =
-            String(state.preferences.client_max_body_size);
-        document.getElementById('fm_settings_reload_on_as_enabled').checked =
-            state.preferences['reload-on-as_enabled'] === 1;
-        document.getElementById('fm_settings_reload_on_as').value =
-            String(state.preferences['reload-on-as']);
-        document.getElementById('fm_settings_reload_on_rss_enabled').checked =
-            state.preferences['reload-on-rss_enabled'] === 1;
-        document.getElementById('fm_settings_reload_on_rss').value =
-            String(state.preferences['reload-on-rss']);
-        document.getElementById('fm_settings_post_buffering').value =
-            String(state.preferences['post-buffering']);
-        document.getElementById('fm_settings_limit_as').value =
-            String(state.preferences['limit-as']);
-        document.getElementById('fm_settings_reload_mercy').value =
-            String(state.preferences['reload-mercy']);
-        document.getElementById('fm_settings_buffer_size').value =
-            String(state.preferences['buffer-size']);
-        document.getElementById('fm_settings_uhttpd_script_timeout').value =
-            String(state.preferences.uhttpd_script_timeout);
-        document.getElementById('fm_settings_uhttpd_network_timeout').value =
-            String(state.preferences.uhttpd_network_timeout);
-        render_nginx_body_size_unit();
-        sync_uwsgi_toggle_inputs();
-    }
-
-    function open_settings_dialog() {
-        load_preferences(function() {
-            populate_settings_dialog();
-            set_settings_tab('basic');
-            render_nginx_settings();
-            open_modal('fm_settings_dialog');
-            refresh_nginx_settings();
-        });
-    }
-
-    function save_basic_settings_dialog() {
-        var next_view_mode = Number(document.getElementById('fm_settings_view_mode').value);
-        var next_home_dir = $.trim(document.getElementById('fm_settings_home_dir').value || '') || '/tmp/root';
-        var next_system_operations = document.getElementById('fm_settings_system_operations').checked ? 1 : 0;
-        var next_show_hidden = document.getElementById('fm_settings_show_hidden').checked ? 1 : 0;
-        var next_thumbnails = document.getElementById('fm_settings_thumbnails').checked ? 1 : 0;
-        if (next_home_dir.charAt(0) !== '/') {
-            set_warning_status(labels.invalid_path);
-            return;
-        }
-        save_preferences({
-            section: 'basic',
-            view_mode: next_view_mode,
-            home_dir: next_home_dir,
-            show_hidden_files: next_show_hidden,
-            allow_system_operations: next_system_operations,
-            enable_thumbnails: next_thumbnails
-        }, labels.settings_saved, function(data) {
-            close_modal();
-            apply_preferences(data);
-            refresh_current();
-        });
-    }
-
-    function save_uhttpd_settings_dialog() {
-        var button = document.getElementById('fm_settings_nginx_save');
-        var script_timeout = form_integer_value(
-            'fm_settings_uhttpd_script_timeout',
-            state.preferences.uhttpd_script_timeout
-        );
-        var network_timeout = form_integer_value(
-            'fm_settings_uhttpd_network_timeout',
-            state.preferences.uhttpd_network_timeout
-        );
-        button.disabled = true;
-        save_preferences({
-            section: 'web_server',
-            uhttpd_script_timeout: script_timeout,
-            uhttpd_network_timeout: network_timeout
-        }, labels.web_server_settings_saved, function(data) {
-            button.disabled = false;
-            close_modal();
-            apply_preferences(data || {});
-        }, function() {
-            button.disabled = false;
-        });
-    }
-
-    function save_nginx_settings_dialog() {
-        var button = document.getElementById('fm_settings_nginx_save');
-        var buffering = document.getElementById('fm_settings_uwsgi_request_buffering').checked ? 1 : 0;
-        var body_size = form_integer_value(
-            'fm_settings_client_max_body_size',
-            state.preferences.client_max_body_size
-        );
-        var reload_on_as = form_integer_value('fm_settings_reload_on_as', state.preferences['reload-on-as']);
-        var reload_on_rss = form_integer_value('fm_settings_reload_on_rss', state.preferences['reload-on-rss']);
-        var post_buffering = form_integer_value('fm_settings_post_buffering', state.preferences['post-buffering']);
-        var limit_as = form_integer_value('fm_settings_limit_as', state.preferences['limit-as']);
-        var reload_mercy = form_integer_value('fm_settings_reload_mercy', state.preferences['reload-mercy']);
-        var buffer_size = form_integer_value('fm_settings_buffer_size', state.preferences['buffer-size']);
-        body_size = Math.max(0, Math.min(1024, body_size));
-        if (state.preferences.nginx_running !== true) {
-            open_nginx_install_confirm();
-            return;
-        }
-        button.disabled = true;
-        save_preferences({
-            section: 'web_server',
-            uwsgi_request_buffering: buffering,
-            client_max_body_size: body_size,
-            'reload-on-as_enabled': document.getElementById('fm_settings_reload_on_as_enabled').checked ? 1 : 0,
-            'reload-on-as': reload_on_as,
-            'reload-on-rss_enabled': document.getElementById('fm_settings_reload_on_rss_enabled').checked ? 1 : 0,
-            'reload-on-rss': reload_on_rss,
-            'post-buffering': post_buffering,
-            'limit-as': limit_as,
-            'reload-mercy': reload_mercy,
-            'buffer-size': buffer_size
-        }, labels.nginx_settings_saved, function(data) {
-            button.disabled = false;
-            close_modal();
-            apply_preferences(data || {});
-        }, function() {
-            button.disabled = false;
-        });
-    }
-
-    function save_web_server_settings_dialog() {
-        if (state.preferences.web_server === 'uhttpd' && state.preferences.nginx_running !== true) {
-            save_uhttpd_settings_dialog();
-            return;
-        }
-        save_nginx_settings_dialog();
-    }
-
-    function use_recommended_nginx_settings() {
-        document.getElementById('fm_settings_client_max_body_size').value = '0';
-        document.getElementById('fm_settings_uwsgi_request_buffering').checked = false;
-        document.getElementById('fm_settings_reload_on_as_enabled').checked = false;
-        document.getElementById('fm_settings_reload_on_as').value = '256';
-        document.getElementById('fm_settings_reload_on_rss_enabled').checked = false;
-        document.getElementById('fm_settings_reload_on_rss').value = '192';
-        document.getElementById('fm_settings_limit_as').value = '16000';
-        document.getElementById('fm_settings_post_buffering').value = '0';
-        document.getElementById('fm_settings_reload_mercy').value = '16';
-        document.getElementById('fm_settings_buffer_size').value = '10000';
-        render_nginx_body_size_unit();
-        sync_uwsgi_toggle_inputs();
-        save_nginx_settings_dialog();
-    }
-
-    function open_nginx_install_confirm() {
-        close_modal();
-        document.getElementById('fm_nginx_confirm_start').disabled = false;
-        open_modal('fm_nginx_confirm_dialog');
-    }
-
-    function stop_nginx_install_timers() {
-        if (state.nginx_install_countdown_timer) {
-            clearTimeout(state.nginx_install_countdown_timer);
-            state.nginx_install_countdown_timer = null;
-        }
-    }
-
-    function nginx_https_url() {
-        var hostname = window.location.hostname || window.location.host;
-        if (hostname.indexOf(':') >= 0 && hostname.charAt(0) !== '[') {
-            hostname = '[' + hostname + ']';
-        }
-        return 'https://' + hostname + '/';
-    }
-
-    function begin_nginx_restart_countdown() {
-        if (state.nginx_install_countdown_timer) {
-            return;
-        }
-        document.getElementById('fm_nginx_spinner').style.display = 'block';
-        document.getElementById('fm_nginx_install_actions').style.display = 'none';
-        var seconds = 60;
-        var tick = function() {
-            document.getElementById('fm_nginx_install_text').textContent =
-                format_label(labels.nginx_restart_countdown, seconds);
-            if (seconds <= 0) {
-                state.nginx_install_countdown_timer = null;
-                window.location.replace(nginx_https_url());
-                return;
-            }
-            seconds--;
-            state.nginx_install_countdown_timer = setTimeout(tick, 1000);
-        };
-        tick();
-    }
-
-    function fail_nginx_install(message) {
-        stop_nginx_install_timers();
-        state.nginx_installing = false;
-        document.getElementById('fm_nginx_spinner').style.display = 'none';
-        document.getElementById('fm_nginx_install_text').textContent =
-            message || labels.nginx_install_failed;
-        document.getElementById('fm_nginx_install_actions').style.display = 'flex';
-        set_error_status(message || labels.nginx_install_failed);
-    }
-
-    function start_nginx_install() {
-        var button = document.getElementById('fm_nginx_confirm_start');
-        button.disabled = true;
-        close_modal();
-        stop_nginx_install_timers();
-        state.nginx_installing = true;
-        state.nginx_install_task = null;
-        document.getElementById('fm_nginx_spinner').style.display = 'block';
-        document.getElementById('fm_nginx_install_text').textContent = labels.installing_nginx;
-        document.getElementById('fm_nginx_install_actions').style.display = 'none';
-        open_modal('fm_nginx_install_dialog');
-        begin_nginx_restart_countdown();
-        $.ajax({
-            url: api.nginx_install_start,
-            type: 'POST',
-            dataType: 'json',
-            success: function(res) {
-                if (!res || res.code !== 0) {
-                    button.disabled = false;
-                    fail_nginx_install((res && res.message) || labels.nginx_install_failed);
-                    return;
-                }
-                state.nginx_install_task = res.data || {};
-            },
-            error: function(xhr) {
-                state.nginx_install_task = null;
-            }
-        });
-    }
 
     function load_target_directory(path) {
         request_json(api.list, { path: path }, function(data) {
@@ -6511,16 +5205,8 @@
     }
 
     function close_modal() {
-        if (state.nginx_installing &&
-                document.getElementById('fm_nginx_install_dialog').style.display === 'block') {
-            return;
-        }
         if (state.install_task && !state.install_task.done &&
                 document.getElementById('fm_package_install_dialog').style.display !== 'none') {
-            return;
-        }
-        if (state.thumbnail_task && !state.thumbnail_task.done &&
-                document.getElementById('fm_thumbnail_dialog').style.display !== 'none') {
             return;
         }
         if (state.archive_task && !state.archive_task.done &&
@@ -6577,7 +5263,6 @@
             document.getElementById('fm_upload_panel').className = 'fm-upload-panel';
         }
         stop_install_poll();
-        stop_thumbnail_poll();
         stop_archive_poll();
         state.name_action = null;
         state.delete_item = null;
@@ -6587,8 +5272,6 @@
         state.install_task = null;
         state.archive_items = [];
         state.archive_task = null;
-        state.thumbnail_task = null;
-        state.thumbnail_path = '';
     }
 
     function updatePermissionCheckboxes(modeStr) {
@@ -7041,129 +5724,6 @@
         open_modal('fm_package_confirm_dialog');
     }
 
-    function stop_thumbnail_poll() {
-        if (state.thumbnail_poll_timer) {
-            clearTimeout(state.thumbnail_poll_timer);
-            state.thumbnail_poll_timer = null;
-        }
-    }
-
-    function update_thumbnail_view(data) {
-        var task = data || {};
-        state.thumbnail_task = task;
-        var total = Number(task.total || 0);
-        var processed = Number(task.processed || 0);
-        var percent = total > 0 ? Math.max(0, Math.min(100, Math.round(processed * 100 / total))) : 0;
-        var tool_missing = task.missing_tool === 'gm' || task.dependency_missing === true;
-        document.getElementById('fm_thumbnail_title').textContent = tool_missing ?
-            labels.thumbnail_tool_required :
-            (task.done ? (task.success ? labels.thumbnail_success : labels.thumbnail_failed) : labels.generating_thumbnails);
-        document.getElementById('fm_thumbnail_status').textContent = task.message || labels.generating_thumbnails;
-        document.getElementById('fm_thumbnail_progress_bar').style.width = percent + '%';
-        document.getElementById('fm_thumbnail_path').textContent = task.path || '-';
-        document.getElementById('fm_thumbnail_current').textContent = task.current_file || '-';
-        document.getElementById('fm_thumbnail_progress_text').textContent = processed + ' / ' + total + ' (' + percent + '%)';
-        document.getElementById('fm_thumbnail_success').textContent = String(task.success_count || 0);
-        document.getElementById('fm_thumbnail_cached').textContent = String(task.cached_count || 0);
-        document.getElementById('fm_thumbnail_failed').textContent = String(task.failed_count || 0);
-        document.getElementById('fm_thumbnail_log').textContent = task.log || labels.no_log_yet;
-        document.getElementById('fm_thumbnail_install_tool').style.display = tool_missing ? '' : 'none';
-        document.getElementById('fm_thumbnail_close').disabled = !task.done && !tool_missing;
-        document.getElementById('fm_thumbnail_done').disabled = !task.done && !tool_missing;
-    }
-
-    function poll_thumbnail_generation(task_id) {
-        stop_thumbnail_poll();
-        $.ajax({
-            url: api.thumbnail_generate_status,
-            type: 'GET',
-            data: { task_id: task_id },
-            dataType: 'json',
-            success: function(res) {
-                if (!res || res.code !== 0) {
-                    set_error_status((res && res.message) || labels.request_failed);
-                    return;
-                }
-                update_thumbnail_view(res.data || {});
-                if (state.thumbnail_task && !state.thumbnail_task.done) {
-                    state.thumbnail_poll_timer = setTimeout(function() {
-                        poll_thumbnail_generation(task_id);
-                    }, 1000);
-                    return;
-                }
-                if (state.thumbnail_task && state.thumbnail_task.done) {
-                    set_status(
-                        state.thumbnail_task.message || (state.thumbnail_task.success ? labels.thumbnail_success : labels.thumbnail_failed),
-                        state.thumbnail_task.success ? 'success' : 'error',
-                        3000
-                    );
-                    if (state.current && state.current.kind === 'directory' && state.current.path === state.thumbnail_task.path) {
-                        refresh_current();
-                    }
-                }
-            },
-            error: function(xhr) {
-                set_error_status(upload_error_message(xhr, labels.request_failed));
-            }
-        });
-    }
-
-    function start_thumbnail_generation(path) {
-        $.ajax({
-            url: api.thumbnail_generate_start,
-            type: 'POST',
-            data: { path: path },
-            dataType: 'json',
-            success: function(res) {
-                if (!res || res.code !== 0) {
-                    set_error_status((res && res.message) || labels.thumbnail_failed);
-                    return;
-                }
-                var data = res.data || {};
-                state.thumbnail_path = path;
-                update_thumbnail_view(data);
-                open_modal('fm_thumbnail_dialog');
-                poll_thumbnail_generation(data.task_id);
-            },
-            error: function(xhr) {
-                var res = response_json(xhr);
-                var data = res.data || {};
-                if (res.code === 2 && data.missing_tool === 'gm') {
-                    state.thumbnail_path = path;
-                    update_thumbnail_view({
-                        done: true,
-                        success: false,
-                        dependency_missing: true,
-                        missing_tool: 'gm',
-                        package_name: data.package_name || 'graphicsmagick',
-                        installer: data.installer || '',
-                        path: path,
-                        message: res.message || labels.thumbnail_command_missing,
-                        log: labels.thumbnail_tool_required
-                    });
-                    open_modal('fm_thumbnail_dialog');
-                    return;
-                }
-                set_error_status(upload_error_message(xhr, labels.thumbnail_failed));
-            }
-        });
-    }
-
-    function start_thumbnail_tool_install() {
-        request_write(api.thumbnail_tool_install_start, {}, '', function(data) {
-            close_modal();
-            state.install_item = {
-                name: data.package_name || 'graphicsmagick',
-                path: data.package_name || 'graphicsmagick',
-                ext: 'repository'
-            };
-            update_package_install_view(data || {});
-            open_modal('fm_package_install_dialog');
-            if (data.task_id && !data.done) {
-                poll_package_install(data.task_id);
-            }
-        });
-    }
 
     function start_terminal_tool_install() {
         close_modal();
@@ -7340,10 +5900,6 @@
         var rect = this.getBoundingClientRect();
         show_context_menu('fm_view_menu', rect.left, rect.bottom + 4);
     });
-    document.getElementById('fm_settings').addEventListener('click', function() {
-        hide_context_menus();
-        open_settings_dialog();
-    });
     var view_buttons = document.querySelectorAll('#fm_view_menu [data-view]');
     for (var view_index = 0; view_index < view_buttons.length; view_index++) {
         view_buttons[view_index].addEventListener('click', function() {
@@ -7387,10 +5943,6 @@
     document.getElementById('fm_overwrite_cancel').addEventListener('click', close_modal);
     document.getElementById('fm_name_cancel').addEventListener('click', close_modal);
     document.getElementById('fm_delete_cancel').addEventListener('click', close_modal);
-    document.getElementById('fm_settings_basic_cancel').addEventListener('click', close_modal);
-    document.getElementById('fm_settings_nginx_cancel').addEventListener('click', close_modal);
-    document.getElementById('fm_nginx_confirm_cancel').addEventListener('click', close_modal);
-    document.getElementById('fm_nginx_install_done').addEventListener('click', close_modal);
     document.getElementById('fm_package_confirm_cancel').addEventListener('click', close_modal);
     document.getElementById('fm_package_install_done').addEventListener('click', close_modal);
     document.getElementById('fm_archive_cancel').addEventListener('click', close_modal);
@@ -7403,8 +5955,6 @@
             submit_archive_dialog();
         }
     });
-    document.getElementById('fm_thumbnail_done').addEventListener('click', close_modal);
-    document.getElementById('fm_thumbnail_install_tool').addEventListener('click', start_thumbnail_tool_install);
     document.getElementById('fm_terminal_install_tool').addEventListener('click', start_terminal_tool_install);
     document.getElementById('fm_text_close').addEventListener('click', close_modal);
     document.getElementById('fm_binary_close').addEventListener('click', close_modal);
@@ -7427,20 +5977,6 @@
             start_package_install(state.install_item);
         }
     });
-    document.getElementById('fm_settings_basic_save').addEventListener('click', save_basic_settings_dialog);
-    document.getElementById('fm_settings_nginx_save').addEventListener('click', save_web_server_settings_dialog);
-    document.getElementById('fm_nginx_recommend').addEventListener('click', use_recommended_nginx_settings);
-    document.getElementById('fm_nginx_install').addEventListener('click', open_nginx_install_confirm);
-    document.getElementById('fm_nginx_confirm_start').addEventListener('click', start_nginx_install);
-    document.getElementById('fm_settings_client_max_body_size').addEventListener('input', render_nginx_body_size_unit);
-    document.getElementById('fm_settings_reload_on_as_enabled').addEventListener('change', sync_uwsgi_toggle_inputs);
-    document.getElementById('fm_settings_reload_on_rss_enabled').addEventListener('change', sync_uwsgi_toggle_inputs);
-    var settings_tabs = document.querySelectorAll('[data-settings-tab]');
-    for (var settings_tab_index = 0; settings_tab_index < settings_tabs.length; settings_tab_index++) {
-        settings_tabs[settings_tab_index].addEventListener('click', function() {
-            set_settings_tab(this.getAttribute('data-settings-tab'));
-        });
-    }
     document.getElementById('fm_overwrite_confirm').addEventListener('click', function() {
         var batch = state.pending_upload;
         state.pending_upload = null;

@@ -7,6 +7,13 @@
 - **页头标题行**：模板在 `<%+header%>` 之后输出 `<h2 name="content" class="fm-page-heading">文件</h2>`，与 LuCI 官方模板（`ucode/template/error404.ut`）一致，即「系统」等页面顶部那一行标题。
 - **精简 UI**：移除侧边栏、快速访问与「此设备」两个虚拟视图及 `navigation` 调用，只保留目录浏览。启动直接打开 `/`；面包屑从「系统磁盘」开始；根目录时「上一级」置灰。主目录设置项改为缩略图缓存说明。
 - **删除「关于」**：按用户要求整块移除（工具栏按钮、对话框、`.fm-about-*` 样式、作者/网站/版权文案及其 po 条目）。
+- **删除设置页**（2026-12-21）：设置项全部固化为常量，界面不再提供设置入口：
+  - 默认显示方式 `view_mode=4`（详情）；工具栏「查看」仍可临时切换，但不再记忆
+  - 系统目录操作 `allow_system_operations=1`，可编辑**所有真实文件**；只有 `/proc`、`/sys`、`/dev`
+    三个虚拟文件系统保持只读（写入会触发内核错误甚至死机，不属于可编辑的真实文件）
+  - 显示隐藏文件 `show_hidden_files=1`
+  - 缩略图 `enable_thumbnails=0`（依赖的 graphicsmagick 未随固件安装，该功能不可用）
+  - uhttpd 超时由包安装脚本（`postinst`）固定为 `script_timeout=600`、`network_timeout=30`
 - **Argon 主题**：插件配色整体改为引用 Argon 3.x token（`--surface-color`、`--text-strong`、`--accent-fill`、`--focus-ring` 等），明暗模式由主题切换，插件不再自带配色、也不再检测深色。模板内联样式是唯一配色来源；`argon-skin.css` 只补页头间距、文字型强调色与控件圆角。
 - **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺失文案；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 由该 po 经 LuCI 的 `po2lmo` 编译，随**主包**安装。独立文件名避免与 `luci-i18n-file-zh-cn` 包冲突；中文已内置，无需再启用该 i18n 包。
 
