@@ -13,7 +13,8 @@
     三个虚拟文件系统保持只读（写入会触发内核错误甚至死机，不属于可编辑的真实文件）
   - 显示隐藏文件 `show_hidden_files=1`
   - 缩略图 `enable_thumbnails=0`（依赖的 graphicsmagick 未随固件安装，该功能不可用）
-  - uhttpd 超时由包安装脚本（`postinst`）固定为 `script_timeout=600`、`network_timeout=30`
+  - uhttpd 超时**不由本插件管理**：沿用 uhttpd 包自带的默认值（`script_timeout=60`、
+    `network_timeout=30`），插件既不读也不写这两个配置
 - **Argon 主题**：插件配色整体改为引用 Argon 3.x token（`--surface-color`、`--text-strong`、`--accent-fill`、`--focus-ring` 等），明暗模式由主题切换，插件不再自带配色、也不再检测深色。模板内联样式是唯一配色来源；`argon-skin.css` 只补页头间距、文字型强调色与控件圆角。
 - **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺失文案；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 由该 po 经 LuCI 的 `po2lmo` 编译，随**主包**安装。独立文件名避免与 `luci-i18n-file-zh-cn` 包冲突；中文已内置，无需再启用该 i18n 包。
 
