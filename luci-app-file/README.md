@@ -2,13 +2,20 @@
 
 基于 [destan19/luci-app-harbor-file](https://github.com/destan19/luci-app-harbor-file)（提交 `385151f`）维护的**完整 LuCI 应用源码**。本目录可直接作为标准 `luci-app` 放进 OpenWrt/ImmortalWrt 源码树的 `package/` 下编译。
 
-## 与上游的差异（2026-12-15）
+## 与上游的差异（2026-12-15 / 2026-12-21）
 
+- **页头标题行**：模板在 `<%+header%>` 之后输出 `<h2 name="content" class="fm-page-heading">文件</h2>`，与 LuCI 官方模板（`ucode/template/error404.ut`）一致，即「系统」等页面顶部那一行标题。
 - **精简 UI**：移除侧边栏、快速访问与「此设备」两个虚拟视图及 `navigation` 调用，只保留目录浏览。启动直接打开 `/`；面包屑从「系统磁盘」开始；根目录时「上一级」置灰。主目录设置项改为缩略图缓存说明。
-- **Argon 主题**：附 `htdocs/luci-static/resources/file/argon-skin.css`，把插件样式变量映射到 Argon 3.x token（明暗模式由 Argon 切换），模板已在 `</style>` 后引用。
+- **删除「关于」**：按用户要求整块移除（工具栏按钮、对话框、`.fm-about-*` 样式、作者/网站/版权文案及其 po 条目）。
+- **Argon 主题**：插件配色整体改为引用 Argon 3.x token（`--surface-color`、`--text-strong`、`--accent-fill`、`--focus-ring` 等），明暗模式由主题切换，插件不再自带配色、也不再检测深色。模板内联样式是唯一配色来源；`argon-skin.css` 只补页头间距、文字型强调色与控件圆角。
 - **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺失文案；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 由该 po 经 LuCI 的 `po2lmo` 编译，随**主包**安装。独立文件名避免与 `luci-i18n-file-zh-cn` 包冲突；中文已内置，无需再启用该 i18n 包。
 
 上游原有能力（目录浏览、上传下载、新建/重命名/删除/复制/移动、文本与二进制查看、图片/PDF/视频预览、归档、包安装、终端联动、权限保护等）保留。
+
+> 2026-12-21 删除了上游遗留的 `htdocs/luci-static/resources/file/common.css`：其中
+> `h1,h2{color:#333}` 会让页头标题在 Argon 暗色下与底色 `--surface-raised`（同为 #333）
+> 对比度降到 1.00、完全不可见（真机实测），`body{font-family:Arial}` 也会覆盖主题字体；
+> 其余类模板一个都没用。
 
 ## 目录结构
 
@@ -16,7 +23,7 @@
 Makefile                                 标准 LuCI 应用 Makefile（include $(TOPDIR)/feeds/luci/luci.mk）
 luasrc/controller/file.lua        上游 controller
 luasrc/view/file/index.htm        精简 UI + Argon 皮肤引用后的模板
-htdocs/luci-static/resources/file/  jquery、图标、common.css、argon-skin.css
+htdocs/luci-static/resources/file/  jquery、图标、argon-skin.css
 po/zh_Hans/file.po                完整中文翻译源（上游 + 补充）
 root/usr/lib/lua/luci/i18n/…lmo          随主包安装的编译后语言包
 tests/verify-template.sh / .lua          真实 LuCI 模板解析器 + lmo 验证
@@ -48,7 +55,7 @@ cd $SDK && make package/file/compile
 bash tests/verify-template.sh
 ```
 
-依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`、`curl`。脚本会从 `immortalwrt/luci` 固定提交编译真实模板解析器与 `po2lmo`，用 po 重编 lmo 与仓库内文件逐字节比对，再断言皮肤、精简 UI 与中文渲染。
+依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`、`curl`。脚本会从 `immortalwrt/luci` 固定提交编译真实模板解析器与 `po2lmo`，用 po 重编 lmo 与仓库内文件逐字节比对，再断言页头标题行、皮肤、精简 UI、关于已删除与中文渲染。
 
 ## 许可证
 

@@ -1,41 +1,42 @@
 <%+header%>
 <!-- FILE_SIMPLE_UI -->
-<link rel="stylesheet" href="<%=resource%>/file/common.css">
 <script src="<%=resource%>/file/jquery.min.js"></script>
 
 <style>
+/*
+ * 配色全部来自 Argon 主题 token（3.x 在 :root / :root[data-argon-mode="dark"] /
+ * prefers-color-scheme 三处成组定义，同名 token 自动随明暗切换），
+ * 因此插件不再自带一套配色、也不需要自己检测深色。
+ * 每个 var() 的第二参数只是兜底：主题缺失时仍可读，不会白字白底。
+ */
 .file-manager {
-    --fm-accent: #2878d4;
-    --fm-accent-soft: #e8f2fd;
-    --fm-bg: #f4f7fb;
-    --fm-panel: #ffffff;
-    --fm-border: #d8e0e9;
-    --fm-text: #17212b;
-    --fm-muted: #667483;
-    --fm-hover: #e4edf7;
-    --fm-selected: #d8eafa;
-    --fm-danger: #c33b3b;
+    /* 强调色分「图形用」与「文字用」：--accent-fill 落文字对比度不足（实测 3.57:1），
+       文字型改用 --focus-ring（亮 6.85:1 / 暗 9.81:1）。 */
+    --fm-accent: var(--accent-fill, #596cd9);
+    --fm-accent-text: var(--focus-ring, #3446ab);
+    --fm-accent-soft: var(--dropdown-selected-bg, #e8ecff);
+    --fm-bg: var(--background-color, #f4f5f7);
+    --fm-panel: var(--surface-color, #fff);
+    --fm-border: var(--border-color, #dee2e6);
+    --fm-text: var(--text-strong, #32325d);
+    --fm-muted: var(--text-color, #525f7f);
+    --fm-hover: var(--surface-active, #e4e9ee);
+    --fm-selected: var(--dropdown-selected-bg, #e8ecff);
+    --fm-inset: var(--surface-inset, #f4f5f7);
+    --fm-soft: var(--surface-muted, #f6f9fc);
+    --fm-danger: var(--strength-weak-text, #b42318);
+    /* 危险按钮背景：--danger 在暗色是浅粉 #ffa9ae，配白字只有 1.82:1，故单独取 Argon 暗色同值 */
+    --fm-danger-solid: #c73850;
+    --fm-success: var(--success, #2dce89);
+    --fm-warning: var(--warning, #fb6340);
     min-height: 680px;
     border: 1px solid var(--fm-border);
-    border-radius: 10px;
+    border-radius: var(--radius-card, 0.75rem);
     overflow: hidden;
     background: var(--fm-panel);
     color: var(--fm-text);
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    box-shadow: 0 12px 34px rgba(36, 60, 86, 0.08);
-}
-
-[data-darkmode="true"] .file-manager {
-    --fm-accent: #62a9f3;
-    --fm-accent-soft: #183b60;
-    --fm-bg: #111820;
-    --fm-panel: #18212b;
-    --fm-border: #344353;
-    --fm-text: #edf4fb;
-    --fm-muted: #9eb0c1;
-    --fm-hover: #243242;
-    --fm-selected: #23496f;
-    box-shadow: none;
+    font-family: var(--font-family-sans-serif, "Segoe UI", "Microsoft YaHei", sans-serif);
+    box-shadow: var(--section-shadow, 0 0 1rem rgba(136, 152, 170, 0.15));
 }
 
 .fm-toolbar {
@@ -74,7 +75,6 @@
 }
 
 .fm-tool-button .fm-tool-image,
-.fm-about-icon .fm-tool-image,
 .fm-menu-image,
 .fm-target-up .fm-target-image {
     display: block;
@@ -92,11 +92,6 @@
 .fm-tool-button .fm-tool-image {
     width: 17px;
     height: 17px;
-}
-
-.fm-about-icon .fm-tool-image {
-    width: 26px;
-    height: 26px;
 }
 
 .fm-address {
@@ -163,56 +158,33 @@
     min-width: 220px;
     max-width: min(560px, calc(100% - 36px));
     padding: 9px 14px;
-    border: 1px solid #efc1c1;
+    border: 1px solid var(--fm-border);
     border-radius: 6px;
-    background: #fff3f3;
+    background: var(--fm-soft);
     color: var(--fm-danger);
     font-size: 13px;
     text-align: center;
-    box-shadow: 0 16px 34px rgba(18, 30, 44, 0.16);
+    box-shadow: var(--dropdown-shadow);
     transform: translateX(-50%);
     pointer-events: none;
 }
 
 .fm-status.success {
-    border-color: #9ccdac;
-    background: #effaf2;
-    color: #26713d;
+    border-color: var(--fm-success);
+    background: var(--fm-soft);
+    color: var(--strength-strong-text, #166534);
 }
 
 .fm-status.warning {
-    border-color: #e5c46a;
-    background: #fff8e5;
-    color: #7a5511;
+    border-color: var(--fm-warning);
+    background: var(--fm-soft);
+    color: var(--strength-medium-text, #805600);
 }
 
 .fm-status.error {
-    border-color: #efc1c1;
-    background: #fff3f3;
+    border-color: var(--fm-danger);
+    background: var(--fm-soft);
     color: var(--fm-danger);
-}
-
-[data-darkmode="true"] .fm-status {
-    border-color: #7d3d3d;
-    background: #3b2023;
-}
-
-[data-darkmode="true"] .fm-status.success {
-    border-color: #376f49;
-    background: #183322;
-    color: #8ed3a5;
-}
-
-[data-darkmode="true"] .fm-status.warning {
-    border-color: #806632;
-    background: #332a16;
-    color: #f1cf7b;
-}
-
-[data-darkmode="true"] .fm-status.error {
-    border-color: #7d3d3d;
-    background: #3b2023;
-    color: #f2a1a1;
 }
 
 .fm-content {
@@ -355,7 +327,7 @@
 }
 
 .fm-item.selected {
-    border-color: #98c5ef;
+    border-color: var(--fm-accent);
     background: var(--fm-selected);
 }
 
@@ -368,14 +340,9 @@
     z-index: 80;
     display: none;
     pointer-events: none;
-    border: 1px solid #2f83d1;
-    background: rgba(47, 131, 209, 0.18);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45) inset;
-}
-
-[data-darkmode="true"] .fm-selection-box {
-    border-color: #6bb6f0;
-    background: rgba(72, 156, 220, 0.24);
+    border: 1px solid var(--fm-accent);
+    background: var(--fm-accent-soft);
+    box-shadow: none;
 }
 
 .fm-item-icon {
@@ -391,8 +358,8 @@
     overflow: hidden;
     box-sizing: border-box;
     border-radius: 0;
-    background: #edf2f7;
-    box-shadow: inset 0 0 0 1px rgba(31, 56, 88, 0.08);
+    background: var(--fm-inset);
+    box-shadow: none;
 }
 
 .fm-item-thumbnail-image {
@@ -402,10 +369,6 @@
     max-width: 100%;
     max-height: 100%;
     border-radius: 0;
-}
-
-[data-darkmode="true"] .fm-item-thumbnail-frame {
-    background: #172331;
 }
 
 .fm-item-main {
@@ -716,8 +679,8 @@
     justify-content: center;
     border: 2px dashed var(--fm-accent);
     border-radius: 10px;
-    background: rgba(40, 120, 212, 0.12);
-    color: var(--fm-accent);
+    background: var(--fm-accent-soft);
+    color: var(--fm-accent-text);
     font-size: 17px;
     font-weight: 600;
     pointer-events: none;
@@ -740,7 +703,7 @@
     border: 1px solid var(--fm-border);
     border-radius: 10px;
     background: var(--fm-panel);
-    box-shadow: 0 16px 44px rgba(20, 35, 50, 0.24);
+    box-shadow: var(--dropdown-shadow);
 }
 
 .fm-upload-panel.show {
@@ -748,11 +711,11 @@
 }
 
 .fm-upload-panel.success {
-    border-color: #63a879;
+    border-color: var(--fm-success);
 }
 
 .fm-upload-panel.error {
-    border-color: #d17a7a;
+    border-color: var(--fm-danger);
 }
 
 .fm-upload-heading {
@@ -777,7 +740,7 @@
 }
 
 .fm-upload-percent {
-    color: var(--fm-accent);
+    color: var(--fm-accent-text);
     font-variant-numeric: tabular-nums;
 }
 
@@ -861,13 +824,13 @@
 .fm-dialog-action.primary {
     border-color: var(--fm-accent);
     background: var(--fm-accent);
-    color: #ffffff;
+    color: var(--text-on-accent, #fff);
 }
 
 .fm-dialog-action.danger {
-    border-color: var(--fm-danger);
-    background: var(--fm-danger);
-    color: #ffffff;
+    border-color: var(--fm-danger-solid);
+    background: var(--fm-danger-solid);
+    color: var(--text-on-accent, #fff);
 }
 
 .fm-form-body {
@@ -898,21 +861,14 @@
 
 .fm-form-select {
     background-image:
-        linear-gradient(45deg, transparent 50%, #6a7786 50%),
-        linear-gradient(135deg, #6a7786 50%, transparent 50%);
-    background-position:
         calc(100% - 18px) calc(50% - 1px),
         calc(100% - 12px) calc(50% - 1px);
     background-repeat: no-repeat;
     background-size: 6px 6px, 6px 6px;
     appearance: none;
     -webkit-appearance: none;
-}
 
-[data-darkmode="true"] .fm-form-select {
-    background-image:
-        linear-gradient(45deg, transparent 50%, #9fb1c2 50%),
-        linear-gradient(135deg, #9fb1c2 50%, transparent 50%);
+    background-color: var(--fm-panel);
 }
 
 .fm-form-input:focus,
@@ -945,28 +901,25 @@
 
 .fm-context-menu,
 .fm-dialog {
-    --fm-accent: #2878d4;
-    --fm-accent-soft: #e8f2fd;
-    --fm-panel: #ffffff;
-    --fm-border: #d8e0e9;
-    --fm-text: #17212b;
-    --fm-muted: #667483;
-    --fm-hover: #e4edf7;
-    --fm-danger: #c33b3b;
+    /* 上下文菜单与对话框挂在 body 下、不在 .file-manager 内，需各自引用同一套 Argon token */
+    --fm-accent: var(--accent-fill, #596cd9);
+    --fm-accent-text: var(--focus-ring, #3446ab);
+    --fm-accent-soft: var(--dropdown-selected-bg, #e8ecff);
+    --fm-bg: var(--background-color, #f4f5f7);
+    --fm-panel: var(--surface-color, #fff);
+    --fm-border: var(--border-color, #dee2e6);
+    --fm-text: var(--text-strong, #32325d);
+    --fm-muted: var(--text-color, #525f7f);
+    --fm-hover: var(--surface-active, #e4e9ee);
+    --fm-selected: var(--dropdown-selected-bg, #e8ecff);
+    --fm-inset: var(--surface-inset, #f4f5f7);
+    --fm-soft: var(--surface-muted, #f6f9fc);
+    --fm-danger: var(--strength-weak-text, #b42318);
+    --fm-danger-solid: #c73850;
+    --fm-success: var(--success, #2dce89);
+    --fm-warning: var(--warning, #fb6340);
     opacity: 1;
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-}
-
-[data-darkmode="true"] .fm-context-menu,
-[data-darkmode="true"] .fm-dialog {
-    --fm-accent: #62a9f3;
-    --fm-accent-soft: #183b60;
-    --fm-panel: #18212b;
-    --fm-border: #344353;
-    --fm-text: #edf4fb;
-    --fm-muted: #9eb0c1;
-    --fm-hover: #243242;
-    --fm-danger: #dc6565;
+    font-family: var(--font-family-sans-serif, "Segoe UI", "Microsoft YaHei", sans-serif);
 }
 
 .fm-context-menu {
@@ -978,7 +931,7 @@
     border: 1px solid var(--fm-border);
     border-radius: 8px;
     background: var(--fm-panel);
-    box-shadow: 0 12px 28px rgba(20, 35, 50, 0.2);
+    box-shadow: var(--dropdown-shadow);
 }
 
 .fm-context-menu button {
@@ -1139,75 +1092,16 @@
     color: var(--fm-text);
 }
 
-.fm-about-body {
-    padding: 22px 24px 24px;
-}
 
-.fm-about-brand {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 18px;
-}
 
-.fm-about-icon {
-    display: inline-flex;
-    width: 44px;
-    height: 44px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 10px;
-    background: var(--fm-accent-soft);
-    color: var(--fm-accent);
-    padding: 9px;
-}
 
-.fm-about-name {
-    color: var(--fm-text);
-    font-size: 18px;
-    font-weight: 600;
-}
 
-.fm-about-subtitle {
-    margin-top: 4px;
-    color: var(--fm-muted);
-    font-size: 13px;
-}
 
-.fm-about-list {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    gap: 10px 14px;
-    padding: 14px 0;
-    border-top: 1px solid var(--fm-border);
-    border-bottom: 1px solid var(--fm-border);
-}
 
-.fm-about-label {
-    color: var(--fm-muted);
-}
 
-.fm-about-value {
-    min-width: 0;
-    color: var(--fm-text);
-    overflow-wrap: anywhere;
-}
 
-.fm-about-value a {
-    color: var(--fm-accent);
-    text-decoration: none;
-}
 
-.fm-about-value a:hover {
-    text-decoration: underline;
-}
 
-.fm-about-copyright {
-    margin-top: 16px;
-    color: var(--fm-muted);
-    font-size: 12px;
-    line-height: 1.6;
-}
 
 .fm-property-body {
     display: grid;
@@ -1241,10 +1135,6 @@
     border: 1px solid var(--fm-border);
     border-radius: 8px;
     background: var(--fm-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-[data-darkmode="true"] .fm-settings-shell {
     box-shadow: none;
 }
 
@@ -1254,7 +1144,7 @@
     gap: 4px;
     padding: 10px;
     border-right: 1px solid var(--fm-border);
-    background: rgba(120, 132, 145, 0.06);
+    background: var(--fm-inset);
 }
 
 .fm-settings-menu-item {
@@ -1343,9 +1233,9 @@
     display: none;
     margin-top: 10px;
     padding: 9px 11px;
-    border: 1px solid rgba(40, 120, 212, 0.22);
+    border: 1px solid var(--fm-border);
     border-radius: 6px;
-    background: rgba(40, 120, 212, 0.08);
+    background: var(--fm-soft);
     color: var(--fm-text);
     font-size: 12px;
     line-height: 1.55;
@@ -1372,19 +1262,14 @@
     min-height: 26px;
     padding: 0 10px;
     border-radius: 999px;
-    background: rgba(25, 195, 125, 0.12);
-    color: #168653;
+    background: var(--fm-soft);
+    color: var(--strength-strong-text, #166534);
     font-size: 12px;
     font-weight: 600;
 }
 
-[data-darkmode="true"] .fm-nginx-status {
-    background: rgba(84, 212, 154, 0.12);
-    color: #54d49a;
-}
-
 .fm-nginx-status.checking {
-    background: rgba(120, 132, 145, 0.12);
+    background: var(--fm-inset);
     color: var(--fm-muted);
 }
 
@@ -1415,7 +1300,7 @@
 .fm-nginx-command.primary {
     border-color: var(--fm-accent);
     background: var(--fm-accent);
-    color: #ffffff;
+    color: var(--text-on-accent, #fff);
 }
 
 .fm-nginx-command:disabled {
@@ -1436,13 +1321,9 @@
 
 .fm-nginx-install-warning {
     margin: 12px 0 0;
-    color: #b54708;
+    color: var(--strength-medium-text, #805600);
     font-size: 12px;
     line-height: 1.6;
-}
-
-[data-darkmode="true"] .fm-nginx-install-warning {
-    color: #f0ad66;
 }
 
 .fm-nginx-progress {
@@ -1458,7 +1339,7 @@
     width: 24px;
     height: 24px;
     flex: 0 0 auto;
-    border: 3px solid rgba(40, 120, 212, 0.18);
+    border: 3px solid var(--fm-accent-soft);
     border-top-color: var(--fm-accent);
     border-radius: 50%;
     animation: fm-terminal-spin 0.82s linear infinite;
@@ -1509,14 +1390,11 @@
     min-width: 172px;
     height: 38px;
     padding: 0 34px 0 12px;
-    border: 1px solid rgba(31, 41, 55, 0.12);
+    border: 1px solid var(--fm-border);
     border-radius: 11px;
     outline: none;
-    background-color: #ffffff;
+    background-color: var(--fm-panel);
     background-image:
-        linear-gradient(45deg, transparent 50%, #6a7786 50%),
-        linear-gradient(135deg, #6a7786 50%, transparent 50%);
-    background-position:
         calc(100% - 18px) calc(50% - 1px),
         calc(100% - 12px) calc(50% - 1px);
     background-repeat: no-repeat;
@@ -1533,15 +1411,6 @@
     -webkit-appearance: none;
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
     overflow: hidden;
-}
-
-[data-darkmode="true"] .fm-settings-control {
-    border-color: rgba(255, 255, 255, 0.08);
-    background-color: #111820;
-    background-image:
-        linear-gradient(45deg, transparent 50%, #9fb1c2 50%),
-        linear-gradient(135deg, #9fb1c2 50%, transparent 50%);
-    box-shadow: none;
 }
 
 .fm-settings-control:focus {
@@ -1562,20 +1431,12 @@
     line-height: normal;
 }
 
-[data-darkmode="true"] .fm-settings-path-control {
-    background-image: none;
-}
-
 .fm-settings-number-control {
     width: 120px;
     min-width: 120px;
     padding-right: 12px;
     background-image: none;
     line-height: normal;
-}
-
-[data-darkmode="true"] .fm-settings-number-control {
-    background-image: none;
 }
 
 .fm-settings-input-group {
@@ -1644,7 +1505,7 @@
     width: 100%;
     height: 100%;
     border-radius: 999px;
-    background: #d6dbe1;
+    background: var(--surface-contrast, #e9ecef);
     transition: background-color 160ms ease;
 }
 
@@ -1655,14 +1516,14 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+    background: var(--fm-panel);
+    box-shadow: var(--section-shadow);
     transition: transform 160ms ease;
     content: "";
 }
 
 .fm-settings-switch input:checked + .fm-settings-switch-slider {
-    background: #19c37d;
+    background: var(--fm-success);
 }
 
 .fm-settings-switch input:checked + .fm-settings-switch-slider::after {
@@ -1670,15 +1531,7 @@
 }
 
 .fm-settings-switch input:focus + .fm-settings-switch-slider {
-    box-shadow: 0 0 0 2px rgba(40, 120, 212, 0.18);
-}
-
-[data-darkmode="true"] .fm-settings-switch-slider {
-    background: #4a5663;
-}
-
-[data-darkmode="true"] .fm-settings-switch input:checked + .fm-settings-switch-slider {
-    background: #1fb975;
+    box-shadow: 0 0 0 2px var(--fm-accent-soft);
 }
 
 .fm-property-icon {
@@ -1769,19 +1622,14 @@
     z-index: 2;
     padding: 7px 14px;
     border-radius: 999px;
-    background: rgba(38, 116, 61, 0.96);
-    color: #ffffff;
+    background: var(--fm-success);
+    color: var(--text-on-accent, #fff);
     font-size: 12px;
     font-weight: 600;
     line-height: 1.2;
-    box-shadow: 0 8px 24px rgba(24, 58, 32, 0.18);
+    box-shadow: var(--dropdown-shadow);
     transform: translateX(-50%);
     pointer-events: none;
-}
-
-[data-darkmode="true"] .fm-text-toast {
-    background: rgba(54, 129, 79, 0.96);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 
 .fm-text-path {
@@ -1799,11 +1647,7 @@
     min-height: 0;
     flex: 1 1 auto;
     border-bottom: 1px solid var(--fm-border);
-    background: #fbfcfe;
-}
-
-[data-darkmode="true"] .fm-text-editor {
-    background: #101820;
+    background: var(--fm-panel);
 }
 
 .fm-text-gutter {
@@ -1812,19 +1656,14 @@
     padding: 18px 12px 18px 8px;
     overflow: hidden;
     border-right: 1px solid var(--fm-border);
-    background: #e7edf4;
-    color: #687789;
+    background: var(--fm-inset);
+    color: var(--fm-muted);
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 13px;
     line-height: 1.62;
     text-align: right;
     white-space: pre;
     user-select: none;
-}
-
-[data-darkmode="true"] .fm-text-gutter {
-    background: #0a1118;
-    color: #7f93a7;
 }
 
 .fm-package-confirm-body,
@@ -1869,8 +1708,8 @@
     overflow: auto;
     border: 1px solid var(--fm-border);
     border-radius: 8px;
-    background: #fbfcfe;
-    color: #17212b;
+    background: var(--fm-panel);
+    color: var(--fm-text);
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 12px;
     line-height: 1.58;
@@ -1878,17 +1717,12 @@
     overflow-wrap: anywhere;
 }
 
-[data-darkmode="true"] .fm-package-log {
-    background: #101820;
-    color: #dce8f3;
-}
-
 .fm-thumbnail-progress {
     height: 8px;
     overflow: hidden;
     margin-bottom: 12px;
     border-radius: 999px;
-    background: #dfe7ef;
+    background: var(--fm-border);
 }
 
 .fm-thumbnail-progress span {
@@ -1896,12 +1730,8 @@
     width: 0;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, #2f83d1, #49a8ed);
+    background: var(--fm-accent);
     transition: width 180ms ease;
-}
-
-[data-darkmode="true"] .fm-thumbnail-progress {
-    background: #1c2b39;
 }
 
 .fm-text-tip,
@@ -1909,34 +1739,19 @@
     flex: 0 0 auto;
     display: none;
     padding: 9px 16px;
-    background: #fff2cf;
-    color: #815d00;
+    background: var(--fm-soft);
+    color: var(--strength-medium-text, #805600);
     font-size: 12px;
 }
 
-[data-darkmode="true"] .fm-text-tip {
-    background: #493b16;
-    color: #ffe08a;
-}
-
 .fm-text-tip.readonly {
-    background: #edf4ff;
-    color: #28507a;
+    background: var(--fm-soft);
+    color: var(--fm-accent-text);
 }
 
 .fm-text-tip.error {
-    background: #fff1f1;
-    color: #a43535;
-}
-
-[data-darkmode="true"] .fm-text-tip.readonly {
-    background: #1a3249;
-    color: #b9d8f7;
-}
-
-[data-darkmode="true"] .fm-text-tip.error {
-    background: #442024;
-    color: #ffb3b3;
+    background: var(--fm-soft);
+    color: var(--fm-danger);
 }
 
 .fm-text-content {
@@ -1952,8 +1767,8 @@
     overflow: auto;
     border: 0 !important;
     outline: none !important;
-    background: #fbfcfe;
-    color: #17212b;
+    background: var(--fm-panel);
+    color: var(--fm-text);
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 13px;
     line-height: 1.62;
@@ -1970,11 +1785,6 @@
     box-shadow: none !important;
 }
 
-[data-darkmode="true"] .fm-text-content {
-    background: #101820;
-    color: #dce8f3;
-}
-
 .fm-text-content[readonly] {
     resize: none;
 }
@@ -1988,14 +1798,10 @@
     min-height: 42px;
     box-sizing: border-box;
     padding: 6px 10px 6px 14px;
-    background: #f7fafc;
+    background: var(--fm-soft);
     color: var(--fm-muted);
     font-size: 12px;
     line-height: 1.4;
-}
-
-[data-darkmode="true"] .fm-text-footer {
-    background: #111920;
 }
 
 .fm-text-status {
@@ -2030,14 +1836,9 @@
     display: none;
     padding: 8px 16px;
     border-bottom: 1px solid var(--fm-border);
-    background: #fff8e5;
-    color: #7a5511;
+    background: var(--fm-soft);
+    color: var(--strength-medium-text, #805600);
     font-size: 12px;
-}
-
-[data-darkmode="true"] .fm-binary-tip {
-    background: #332a16;
-    color: #f1cf7b;
 }
 
 .fm-binary-toolbar {
@@ -2067,7 +1868,7 @@
     border: 1px solid var(--fm-border);
     border-radius: 6px;
     outline: none;
-    background: #ffffff;
+    background: var(--fm-panel);
     color: var(--fm-text);
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 12px;
@@ -2094,17 +1895,9 @@
     border: 1px solid var(--fm-border);
     border-left: 0;
     border-radius: 0 6px 6px 0;
-    background: #f2f6fa;
+    background: var(--fm-inset);
     color: var(--fm-muted);
     font-size: 12px;
-}
-
-[data-darkmode="true"] .fm-binary-input {
-    background: #101820;
-}
-
-[data-darkmode="true"] .fm-binary-unit {
-    background: #172331;
 }
 
 .fm-binary-view {
@@ -2112,14 +1905,10 @@
     min-height: 0;
     overflow: auto;
     border-bottom: 1px solid var(--fm-border);
-    background: #fbfcfe;
+    background: var(--fm-panel);
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 13px;
     line-height: 1.62;
-}
-
-[data-darkmode="true"] .fm-binary-view {
-    background: #101820;
 }
 
 .fm-binary-row {
@@ -2131,8 +1920,8 @@
 .fm-binary-line,
 .fm-binary-offset {
     padding: 0 10px;
-    background: #e7edf4;
-    color: #687789;
+    background: var(--fm-inset);
+    color: var(--fm-muted);
     text-align: right;
     user-select: none;
 }
@@ -2159,12 +1948,6 @@
     padding-left: 0;
     padding-right: 8px;
     letter-spacing: 3px;
-}
-
-[data-darkmode="true"] .fm-binary-line,
-[data-darkmode="true"] .fm-binary-offset {
-    background: #0a1118;
-    color: #7f93a7;
 }
 
 .fm-binary-footer {
@@ -2680,6 +2463,8 @@
 <!-- ARGON_SKIN -->
 <link rel="stylesheet" href="<%=resource%>/file/argon-skin.css">
 
+<h2 name="content" class="fm-page-heading"><%:File%></h2>
+
 <div class="file-manager">
     <div class="fm-toolbar">
         <button id="fm_back" class="fm-tool-button" type="button" title="<%:Back%>" aria-label="<%:Back%>">
@@ -2699,9 +2484,6 @@
         </button>
         <button id="fm_settings" class="fm-tool-button" type="button" title="<%:Settings%>" aria-label="<%:Settings%>">
             <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/settings.svg')" aria-hidden="true"></span>
-        </button>
-        <button id="fm_about" class="fm-tool-button" type="button" title="<%:About%>" aria-label="<%:About%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/about.svg')" aria-hidden="true"></span>
         </button>
         <div id="fm_address" class="fm-address"></div>
     </div>
@@ -2896,33 +2678,6 @@
                 </div>
             </div>
             <div class="fm-property-label"><%:Modified%></div><div id="fm_property_mtime" class="fm-property-value">-</div>
-        </div>
-    </div>
-</section>
-
-<section id="fm_about_dialog" class="fm-dialog" role="dialog" aria-modal="true" aria-labelledby="fm_about_title">
-    <div class="fm-dialog-header">
-        <div id="fm_about_title" class="fm-dialog-title"><%:About%></div>
-        <button class="fm-dialog-close" type="button" aria-label="<%:Close%>">&times;</button>
-    </div>
-    <div class="fm-about-body">
-        <div class="fm-about-brand">
-            <div class="fm-about-icon" aria-hidden="true">
-                <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/about.svg')"></span>
-            </div>
-            <div>
-                <div class="fm-about-name">File</div>
-                <div class="fm-about-subtitle"><%:File is a powerful OpenWrt file management plugin%></div>
-            </div>
-        </div>
-        <div class="fm-about-list">
-            <div class="fm-about-label"><%:Author%></div>
-            <div class="fm-about-value">TT</div>
-            <div class="fm-about-label"><%:Website%></div>
-            <div class="fm-about-value"><a href="https://www.fanchmwrt.com" target="_blank" rel="noopener">www.fanchmwrt.com</a></div>
-        </div>
-        <div class="fm-about-copyright">
-            Copyright &copy; 2026 FanchmWrt. <%:All rights reserved.%>
         </div>
     </div>
 </section>
@@ -7588,10 +7343,6 @@
     document.getElementById('fm_settings').addEventListener('click', function() {
         hide_context_menus();
         open_settings_dialog();
-    });
-    document.getElementById('fm_about').addEventListener('click', function() {
-        hide_context_menus();
-        open_modal('fm_about_dialog');
     });
     var view_buttons = document.querySelectorAll('#fm_view_menu [data-view]');
     for (var view_index = 0; view_index < view_buttons.length; view_index++) {

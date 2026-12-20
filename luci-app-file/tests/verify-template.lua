@@ -7,6 +7,8 @@
 --   --expect-simplified  断言侧边栏/快速访问/虚拟视图已移除，且关键目录浏览代码仍在
 --   --i18n <目录>        加载该目录下的 *.zh-cn.lmo（真实 C 运行时 lmo_load_catalog）
 --   --expect-zh          断言模板里每条 <%:...%> 都能翻译成中文，且关键中文文案进入输出
+--   --expect-heading     断言顶部有 <h2 name="content"> 页头标题行且位于主面板之前
+--   --expect-no-about    断言「关于」整块（按钮/对话框/作者/版权）已删除
 --   --dump <文件>        把渲染后的 HTML 写到文件（供浏览器验证使用）
 -- 退出码 0 = 编译+执行通过且满足全部断言；非 0 = 失败
 --
@@ -29,6 +31,10 @@ do
       opts.i18n = arg[i]
     elseif a == "--expect-zh" then
       opts.zh = true
+    elseif a == "--expect-heading" then
+      opts.heading = true
+    elseif a == "--expect-no-about" then
+      opts.no_about = true
     elseif a == "--dump" then
       i = i + 1
       opts.dump = arg[i]
@@ -165,6 +171,29 @@ if opts.simplified then
   }
   for _, token in ipairs(required) do
     check(out:find(token, 1, true) ~= nil, "保留 " .. token)
+  end
+end
+
+-- 页头标题行：与 LuCI 官方模板一致，用 <h2 name="content"> 位于主面板之前
+-- （依据 ucode/template/error404.ut：{% include('header') %} 后紧跟 <h2 name="content">）
+if opts.heading then
+  local head_pos = out:find('<h2 name="content"', 1, true)
+  local box_pos = out:find('<div class="file-manager">', 1, true)
+  local heading_pos = out:find('class="fm-page-heading"', 1, true)
+  check(head_pos ~= nil, "输出含 h2[name=content] 页头标题行")
+  check(heading_pos ~= nil, "页头标题行带 fm-page-heading 类")
+  check(head_pos ~= nil and box_pos ~= nil and head_pos < box_pos, "页头标题行在主面板之前")
+end
+
+-- 「关于」整块已按用户要求删除：工具栏按钮、对话框、专属样式都不得残留
+-- 注意：不要断言 FanchmWrt —— 设置页「Web 服务」的功能说明里本来就会出现该系统名，
+-- 它属于设置有功能文案，与「关于」无关。
+if opts.no_about then
+  for _, token in ipairs({
+    'id="fm_about"', "fm_about_dialog", "fm-about-", "www.fanchmwrt.com",
+    "All rights reserved",
+  }) do
+    check(out:find(token, 1, true) == nil, "已移除「关于」的 " .. token)
   end
 end
 

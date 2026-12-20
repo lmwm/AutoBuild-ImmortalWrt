@@ -626,21 +626,6 @@ msgstr "当前浏览器不支持PDF预览"
 
 msgid "Upload speed"
 msgstr "上传速度"
-msgid "About"
-msgstr "关于"
-
-msgid "File is a powerful OpenWrt file management plugin"
-msgstr "File 是一款强大的 OpenWrt 文件管理插件"
-
-msgid "Author"
-msgstr "作者"
-
-msgid "Website"
-msgstr "网站"
-
-msgid "All rights reserved."
-msgstr "保留所有权利。"
-
 msgid "A high-performance web server that improves video playback and file operation performance."
 msgstr "一款高性能的Web服务器，提升视频播放、文件操作性能。"
 
