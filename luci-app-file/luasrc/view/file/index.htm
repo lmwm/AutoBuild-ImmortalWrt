@@ -97,43 +97,42 @@
 .fm-address {
     display: flex;
     align-items: center;
-    gap: 2px;
     min-width: 0;
     height: 34px;
     margin-left: 4px;
-    padding: 0 8px;
+    padding: 0;
     flex: 1;
-    overflow-x: auto;
     border: 1px solid var(--fm-border);
-    border-radius: 6px;
+    border-radius: var(--radius-control, 0.375rem);
     background: var(--fm-bg);
-    scrollbar-width: none;
 }
 
-.fm-address::-webkit-scrollbar {
-    display: none;
-}
-
-.fm-crumb {
-    flex: 0 0 auto;
-    padding: 4px 7px;
+/* 真实路径输入框：只读，聚焦即全选，方便直接 Ctrl+C 复制 */
+.fm-path-input {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0 10px;
     border: 0;
-    border-radius: 4px;
+    border-radius: inherit;
+    outline: none;
     background: transparent;
     color: var(--fm-text);
-    cursor: pointer;
-    font-family: inherit;
+    cursor: text;
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 13px;
 }
 
-.fm-crumb:hover {
-    background: var(--fm-hover);
+.fm-path-input:focus {
+    box-shadow: 0 0 0 2px var(--fm-accent-soft);
 }
 
-.fm-crumb-separator {
+/* 列表顶部的「..」上级目录项：外观沿用普通目录项 */
+.fm-item-parent .fm-item-meta {
     color: var(--fm-muted);
-    font-size: 12px;
 }
+
+
 
 .fm-layout {
     display: grid;
@@ -1980,15 +1979,6 @@
 
 <div class="file-manager">
     <div class="fm-toolbar">
-        <button id="fm_back" class="fm-tool-button" type="button" title="<%:Back%>" aria-label="<%:Back%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/back.svg')" aria-hidden="true"></span>
-        </button>
-        <button id="fm_forward" class="fm-tool-button" type="button" title="<%:Forward%>" aria-label="<%:Forward%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/forward.svg')" aria-hidden="true"></span>
-        </button>
-        <button id="fm_up" class="fm-tool-button" type="button" title="<%:Up%>" aria-label="<%:Up%>">
-            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/up.svg')" aria-hidden="true"></span>
-        </button>
         <button id="fm_refresh" class="fm-tool-button" type="button" title="<%:Refresh%>" aria-label="<%:Refresh%>">
             <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/refresh.svg')" aria-hidden="true"></span>
         </button>
@@ -2513,6 +2503,7 @@
         type: '<%:Type%>',
         modified: '<%:Modified%>',
         system_disk: '<%:System Disk%>',
+        up: '<%:Up%>',
         empty: '<%:This folder is empty%>',
         unavailable: '<%:Path is not available%>',
         request_failed: '<%:Request failed%>',
@@ -3349,9 +3340,6 @@
     }
 
     function update_toolbar() {
-        document.getElementById('fm_back').disabled = state.history_index <= 0;
-        document.getElementById('fm_forward').disabled = state.history_index >= state.history.length - 1;
-        document.getElementById('fm_up').disabled = !state.current || state.current.kind !== 'directory' || state.current.path === '/';
         render_breadcrumb();
     }
 
@@ -4350,6 +4338,82 @@
         rerender_current_directory();
     }
 
+    /*
+     * 「..」上级目录项：放在列表最顶部，充当原来的「上一级」按钮。
+     * 根目录不生成（没有上级）。样式与普通目录项一致，额外加 fm-item-parent 标记，
+     * 便于在详情视图里对齐列宽、也便于测试断言。
+     */
+    function create_parent_item(parent_path) {
+        var node = document.createElement('div');
+        node.className = 'fm-item fm-item-parent';
+        node.setAttribute('data-path', parent_path);
+        node.tabIndex = 0;
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', labels.up);
+
+        var frame = document.createElement('span');
+        frame.className = 'fm-item-icon fm-item-parent-icon';
+        var image = document.createElement('img');
+        image.className = 'fm-item-icon';
+        image.src = icon_url('up');
+        image.alt = '';
+        image.draggable = false;
+        frame.appendChild(image);
+
+        var copy = document.createElement('div');
+        copy.className = 'fm-item-copy';
+        var name = document.createElement('div');
+        name.className = 'fm-item-name';
+        name.textContent = '..';
+        var meta = document.createElement('div');
+        meta.className = 'fm-item-meta';
+        meta.textContent = labels.up;
+        copy.appendChild(name);
+        copy.appendChild(meta);
+
+        var main = document.createElement('div');
+        main.className = 'fm-item-main';
+        main.appendChild(frame);
+        main.appendChild(copy);
+        node.appendChild(main);
+
+        // 详情视图需要补齐 4 列，避免与表头错位
+        if (state.view_mode === 'details') {
+            [['size', '-'], ['type', labels.folder], ['mtime', '-']].forEach(function(col) {
+                var cell = document.createElement('div');
+                cell.className = 'fm-item-column fm-item-' + col[0];
+                cell.textContent = col[1];
+                node.appendChild(cell);
+            });
+        }
+
+        function go() { open_path(parent_path, true); }
+
+        node.addEventListener('click', function(event) {
+            if (state.suppress_next_click) {
+                state.suppress_next_click = false;
+                return;
+            }
+            // 与普通项一致：桌面单击不打开，触屏单击打开
+            if ('ontouchstart' in window) {
+                go();
+            }
+        });
+        if (!('ontouchstart' in window)) {
+            node.addEventListener('dblclick', function(event) {
+                event.preventDefault();
+                go();
+            });
+        }
+        node.addEventListener('keydown', function(event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                go();
+            }
+        });
+        return node;
+    }
+
     function render_directory(data) {
         var content = document.getElementById('fm_content');
         hide_item_hover_card();
@@ -4363,21 +4427,29 @@
         var items = sorted_directory_items((data.items || []).map(prepare_file_item), data.path);
         var image_count = items.filter(function(item) { return item.preview === 'image'; }).length;
         content.appendChild(header);
-        if (!items.length) {
+        var parent_path = data.path && data.path !== '/' ? (data.parent || parent_directory(data.path)) : null;
+        if (state.view_mode === 'details') {
+            content.appendChild(create_detail_header());
+        }
+        if (!items.length && !parent_path) {
             var empty = document.createElement('div');
             empty.className = 'fm-empty';
             empty.textContent = labels.empty;
             content.appendChild(empty);
             return;
         }
-        if (state.view_mode === 'details') {
-            content.appendChild(create_detail_header());
-        }
         var grid = document.createElement('div');
         grid.className = 'fm-grid fm-view-' + state.view_mode;
+        var offset = 0;
+        if (parent_path) {
+            var parent_node = create_parent_item(parent_path);
+            parent_node.style.animationDelay = '0ms';
+            grid.appendChild(parent_node);
+            offset = 1;
+        }
         items.forEach(function(item, index) {
             var node = create_item(item, 'file');
-            node.style.animationDelay = Math.min(index * 12, 120) + 'ms';
+            node.style.animationDelay = Math.min((index + offset) * 12, 120) + 'ms';
             grid.appendChild(node);
         });
         content.appendChild(grid);
@@ -5859,59 +5931,38 @@
         });
     }
 
-    function append_crumb(container, label, on_click) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'fm-crumb';
-        button.textContent = label;
-        button.addEventListener('click', on_click);
-        if (container.childNodes.length) {
-            var separator = document.createElement('span');
-            separator.className = 'fm-crumb-separator';
-            separator.textContent = '›';
-            container.appendChild(separator);
-        }
-        container.appendChild(button);
-    }
-
-    function render_breadcrumb() {
+    /*
+     * 地址栏：直接显示真实绝对路径（如 /overlay/work），便于复制。
+     *
+     * 原来输出的是「系统磁盘 › overlay › work」这样的面包屑按钮，虽然可点，但选不中、也复制不出
+     * 可用的路径。现在改为只读输入框：内容是原始路径，聚焦即全选，Ctrl+C 就是完整路径。
+     * 不显示成按钮，也不再提供「点某一段跳转」——上级跳转由目录列表顶部的「..」承担。
+     */
+    function render_address_bar() {
         var address = document.getElementById('fm_address');
         clear_node(address);
-        if (!state.current || state.current.kind !== 'directory') {
-            return;
-        }
-        var parts = state.current.path.split('/').filter(function(part) { return part !== ''; });
-        var current_path = '';
-        if (!parts.length) {
-            append_crumb(address, labels.system_disk, function() { open_path('/', true); });
-            return;
-        }
-        append_crumb(address, labels.system_disk, function() { open_path('/', true); });
-        parts.forEach(function(part) {
-            current_path += '/' + part;
-            var target = current_path;
-            append_crumb(address, part, function() { open_path(target, true); });
-        });
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'fm_path_input';
+        input.className = 'fm-path-input';
+        input.readOnly = true;
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.value = (state.current && state.current.kind === 'directory')
+            ? String(state.current.path || '/')
+            : '/';
+        input.title = input.value;
+        // 聚焦/点击即全选，方便直接 Ctrl+C
+        input.addEventListener('focus', function() { this.select(); });
+        input.addEventListener('click', function() { this.select(); });
+        address.appendChild(input);
     }
 
-    document.getElementById('fm_back').addEventListener('click', function() {
-        if (state.history_index > 0) {
-            state.history_index--;
-            navigate(state.history[state.history_index], false);
-        }
-    });
-    document.getElementById('fm_forward').addEventListener('click', function() {
-        if (state.history_index < state.history.length - 1) {
-            state.history_index++;
-            navigate(state.history[state.history_index], false);
-        }
-    });
-    document.getElementById('fm_up').addEventListener('click', function() {
-        if (!state.current || state.current.kind !== 'directory' || state.current.path === '/') {
-            return;
-        }
-        open_path(state.current.parent || '/', true);
-    });
+    // 兼容旧调用点：仍叫 render_breadcrumb，内部改为渲染路径框
+    function render_breadcrumb() {
+        render_address_bar();
+    }
+
     document.getElementById('fm_refresh').addEventListener('click', function() {
         refresh_current();
     });

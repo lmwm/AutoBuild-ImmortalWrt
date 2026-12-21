@@ -165,8 +165,9 @@ if opts.simplified then
     check(out:find(token, 1, true) == nil, "已移除 " .. token)
   end
   -- 目录浏览必需的东西仍在
+  -- fm_up 按钮已在 2026-12-21 删除，上一级改由列表顶部「..」项承担
   local required = {
-    'id="fm_content"', 'id="fm_address"', 'id="fm_up"',
+    'id="fm_content"', 'id="fm_address"',
     "function open_path(path, add_history, select_path)",
     "function render_breadcrumb()",
     "open_path('/', true);",
@@ -237,11 +238,18 @@ if opts.no_settings then
     check(out:find(token, 1, true) == nil, "已移除设置页的 " .. token)
   end
   -- 文件管理主功能必须仍在
+  -- 注意：fm_back/fm_forward 已在 2026-12-21 删除（工具栏只留刷新与查看），
+  -- 上一级改由目录列表顶部的「..」项承担，所以这里断言的是 fm_refresh + 路径输入框。
   for _, token in ipairs({
-    'id="fm_content"', 'id="fm_address"', 'id="fm_back"', 'id="fm_view"',
-    "function render_directory(data)",
+    'id="fm_content"', 'id="fm_address"', 'id="fm_refresh"', 'id="fm_view"',
+    "function render_directory(data)", "function create_parent_item(parent_path)",
+    "fm-path-input",
   }) do
-    check(out:find(token, 1, true) ~= nil, "设置页删除后仍保留 " .. token)
+    check(out:find(token, 1, true) ~= nil, "仍保留 " .. token)
+  end
+  -- 已删除的工具栏按钮不得回归
+  for _, token in ipairs({ 'id="fm_back"', 'id="fm_forward"', 'id="fm_up"', "fm-crumb", "append_crumb" }) do
+    check(out:find(token, 1, true) == nil, "已移除 " .. token)
   end
 end
 
