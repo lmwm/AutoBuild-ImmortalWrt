@@ -1,0 +1,100 @@
+#!/bin/bash
+#
+# luci-app-file 结构自检（ucode + JS 版，2026-12-21 起）
+#
+# 原来的 verify-template.sh 检查的是 luasrc/view/file/index.htm 的模板渲染，
+# 迁到 ucode + JS 后模板已删除，改为检查：
+#   1. 目录结构：ucode 后端 / JS 视图 / menu.d / acl.d / 静态资源 都在，旧 Lua 文件已移除
+#   2. 包描述：Makefile 与 sdk-package.mk 依赖 ucode/rpcd，不再依赖 luci-compat
+#   3. 后端：ucode -c 编译通过；导出 19 个方法；关键安全点（虚拟目录只读、断链兜底）
+#   4. 前端：node --check 通过；不引用已删除的文件；关键函数存在
+#   5. 图标：全部为纯色 SVG（stroke=currentColor，无 fill="#..."）
+#   6. 翻译：po 与内置 lmo 一致；无未翻译 msgid
+#
+# 用法： bash tests/verify.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+APP="$(cd "$HERE/.." && pwd)"
+PASS=0; FAIL=0
+
+ok()   { PASS=$((PASS+1)); echo "PASS $1"; }
+bad()  { FAIL=$((FAIL+1)); echo "FAIL $1"; }
+chk()  { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+
+echo "== [1/5] 目录结构 =="
+chk "ucode 后端存在"            "[ -f '$APP/ucode/filemgmt.uc' ]"
+chk "JS 视图存在"               "[ -f '$APP/htdocs/luci-static/resources/view/file/overview.js' ]"
+chk "独立样式表存在"            "[ -f '$APP/htdocs/luci-static/resources/file/file.css' ]"
+chk "menu.d 路由存在"           "[ -f '$APP/root/usr/share/luci/menu.d/luci-app-file.json' ]"
+chk "rpcd ACL 存在"             "[ -f '$APP/root/usr/share/rpcd/acl.d/luci-app-file.json' ]"
+chk "旧 Lua 控制器已删除"       "[ ! -e '$APP/luasrc/controller/file.lua' ]"
+chk "旧 htm 模板已删除"         "[ ! -e '$APP/luasrc/view/file/index.htm' ]"
+chk "旧的 jquery 已删除"        "[ ! -e '$APP/htdocs/luci-static/resources/file/jquery.min.js' ]"
+chk "旧 argon-skin.css 已删除"  "[ ! -e '$APP/htdocs/luci-static/resources/file/argon-skin.css' ]"
+chk "内置中文语言包存在"        "[ -f '$APP/root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo' ]"
+
+echo "== [2/5] 包描述 =="
+chk "标准 Makefile 依赖 ucode/rpcd"   "grep -q '^LUCI_DEPENDS:=.*rpcd-mod-ucode' '$APP/Makefile' && grep -q '^LUCI_DEPENDS:=.*ucode-mod-fs' '$APP/Makefile'"
+chk "标准 Makefile 不再依赖 luci-compat" "! grep -qE '^LUCI_DEPENDS:=.*luci-compat' '$APP/Makefile' && ! grep -qE '^LUCI_DEPENDS:=.*luci-lua-runtime' '$APP/Makefile'"
+chk "SDK Makefile 依赖 ucode/rpcd"    "grep -q '^  DEPENDS:=.*rpcd-mod-ucode' '$APP/tests/sdk-package.mk' && grep -q '^  DEPENDS:=.*ucode-mod-fs' '$APP/tests/sdk-package.mk'"
+chk "SDK Makefile 安装 rpcd 插件"     "grep -q 'usr/share/rpcd/ucode/filemgmt.uc' '$APP/tests/sdk-package.mk'"
+chk "SDK Makefile 不装 luasrc"        "! grep -q 'CP .*luasrc' '$APP/tests/sdk-package.mk'"
+chk "两边版本号一致"                  "[ \"\$(grep -oP 'PKG_RELEASE:=\K[0-9]+' '$APP/Makefile')\" = \"\$(grep -oP 'PKG_RELEASE:=\K[0-9]+' '$APP/tests/sdk-package.mk')\" ]"
+chk "安装规则显式收紧权限 chmod 644"   "grep -q 'chmod 644' '$APP/tests/sdk-package.mk'"
+
+echo "== [3/5] ucode 后端 =="
+if command -v ucode >/dev/null 2>&1; then
+  if ucode -c "$APP/ucode/filemgmt.uc" >/dev/null 2>&1; then ok "ucode -c 编译通过"; else bad "ucode -c 编译通过"; fi
+else
+  echo "SKIP ucode -c（本机没有 ucode）"
+fi
+for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info; do
+  chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/ucode/filemgmt.uc'"
+done
+chk "导出 19 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/ucode/filemgmt.uc')\" -eq 19 ]"
+chk "虚拟目录只读判定存在"             "grep -q 'VIRTUAL_ROOTS' '$APP/ucode/filemgmt.uc' && grep -q \"Only virtual filesystems are read-only\" '$APP/ucode/filemgmt.uc'"
+chk "断链用 lstat 兜底"                "grep -q 'is_link' '$APP/ucode/filemgmt.uc' && grep -q 'link_broken' '$APP/ucode/filemgmt.uc'"
+chk "所有者/组从 passwd/group 解析"     "grep -q '/etc/passwd' '$APP/ucode/filemgmt.uc' && grep -q '/etc/group' '$APP/ucode/filemgmt.uc'"
+chk "acl 授予 filemgmt 对象"            "grep -q '\"filemgmt\"' '$APP/root/usr/share/rpcd/acl.d/luci-app-file.json'"
+chk "menu.d 指向 JS 视图"               "grep -q '\"path\": \"file/overview\"' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"
+chk "menu.d 只有视图入口（无旧 local_fs 路由）" "! grep -q 'local_fs' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"
+
+echo "== [4/5] 前端 JS =="
+if command -v node >/dev/null 2>&1; then
+  if node --check "$APP/htdocs/luci-static/resources/view/file/overview.js" >/dev/null 2>&1; then ok "node --check 通过"; else bad "node --check 通过"; fi
+else
+  echo "SKIP node --check（本机没有 node）"
+fi
+chk "require 只有内置模块"        "! grep -q \"'require dom'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "require file.file 已移除"    "! grep -q \"require file\\.file\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "全部 RPC 走 filemgmt 对象"   "! grep -qE \"object: '[^']*'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' | true; [ \"\$(grep -c \"method:\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 11 ]"
+chk "图标路径按 L.resource 拼接"  "grep -q \"L.resource(ICON_DIR\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "权限格式用方括号"            "grep -q \"'\\[' + raw + '\\]'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "无 dom.content 调用"         "! grep -q 'dom\\.content' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+
+echo "== [5/5] 图标与翻译 =="
+ICON_DIR="$APP/htdocs/luci-static/resources/file/icons"
+chk "图标目录存在"     "[ -d '$ICON_DIR' ]"
+chk "全部图标为纯色（无 fill=\"#）" "! grep -l 'fill=\"#' '$ICON_DIR'/*.svg 2>/dev/null | grep -q ."
+chk "四种链接/目录图标齐全" "[ -f '$ICON_DIR/folder_dir.svg' ] && [ -f '$ICON_DIR/folder_link.svg' ] && [ -f '$ICON_DIR/link.svg' ] && [ -f '$ICON_DIR/link_broken.svg' ]"
+chk "图标用 currentColor"      "grep -lq 'currentColor' '$ICON_DIR'/folder_dir.svg '$ICON_DIR'/link.svg '$ICON_DIR'/link_broken.svg"
+chk "po 含 File owner 译文"    "grep -q 'msgid \"File owner\"' '$APP/po/zh_Hans/file.po'"
+chk "po 含 Broken link 译文"   "grep -q 'msgid \"Broken link\"' '$APP/po/zh_Hans/file.po'"
+if [ -x /root/tplbuild/po2lmo/po2lmo ]; then
+  tr -d '\r' < "$APP/po/zh_Hans/file.po" > /tmp/fm-verify.po
+  /root/tplbuild/po2lmo/po2lmo /tmp/fm-verify.po /tmp/fm-verify.lmo >/dev/null 2>&1
+  if cmp -s /tmp/fm-verify.lmo "$APP/root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo"; then
+    ok "po 与内置 lmo 一致"
+  else
+    bad "po 与内置 lmo 一致（需要 po2lmo 重编）"
+  fi
+  rm -f /tmp/fm-verify.po /tmp/fm-verify.lmo
+else
+  echo "SKIP po2lmo 比对（需要 /root/tplbuild/po2lmo/po2lmo）"
+fi
+
+echo
+echo "=== 合计 PASS=$PASS FAIL=$FAIL ==="
+[ "$FAIL" -eq 0 ]

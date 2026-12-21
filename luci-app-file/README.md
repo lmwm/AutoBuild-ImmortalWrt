@@ -2,50 +2,80 @@
 
 基于 [destan19/luci-app-harbor-file](https://github.com/destan19/luci-app-harbor-file)（提交 `385151f`）维护的**完整 LuCI 应用源码**。本目录可直接作为标准 `luci-app` 放进 OpenWrt/ImmortalWrt 源码树的 `package/` 下编译。
 
-## 与上游的差异（2026-12-15 / 2026-12-21）
+## 2026-12-21：整体由 Lua 迁到 ucode + JS
 
-- **路径行上传按钮**（2026-12-21）：工具栏最右侧有上传按钮，上传到当前目录；右键菜单里的两个上传项已删除。
-- **纯色 SVG 图标 + 链接区分**（2026-12-21）：文件类型图标统一为单色描边（`currentColor`，暗色自动跟随）；新增 `folder_dir`/`folder_link`/`link`/`link_broken`，区分普通目录、链接到目录、链接到文件与断链（链接蓝色、断链红色）。
-- **详情视图列与权限格式**（2026-12-21）：列为 名称 | 大小 | 权限 | 所有者 | 组 | 修改时间，删除「类型」列；权限显示 `rwx[755]`（方括号），大小与权限右对齐；新增所有者与组列（从 `/etc/passwd`、`/etc/group` 解析）。
-- **底部详情栏已删、权限改为列**（2026-12-21）：删除底部那块「名称/路径/类型/大小/权限/修改时间」详情区；权限改成详情视图的第 3 列（在「大小」之后），显示为 `rwx(755)` / `rw(644)`；同时删除工具栏的刷新按钮，工具栏只剩「查看」。
-- **去掉目录大标题**（2026-12-21）：内容区不再显示当前目录名（顶部地址栏已有完整路径）；「..」项改用文件夹图标，不再用向上箭头。
-- **地址栏显示真实路径**（2026-12-21）：地址栏改为只读输入框，内容就是原始绝对路径（如 `/overlay/work`），点击即全选，可直接复制。
-- **工具栏精简**（2026-12-21）：删除返回/前进/上一级三个按钮，只留刷新与视图；上一级改为目录列表顶部的 `..` 项（根目录不显示）。
-- **显示名「文件管理」**（2026-12-21）：菜单项、页头标题、`LUCI_TITLE` 均改为「文件管理」；路由 `admin/system/file`、包名 `luci-app-file`、控制器模块名都不变。
-- **单击选中 / 双击打开**（2026-12-21）：桌面端单击只选中、双击才打开（顺带修掉双击会把 `open_item` 触发三次的问题）；触屏没有双击手势，仍为单击直接打开。
-- **页头标题行**：模板在 `<%+header%>` 之后输出 `<h2 name="content" class="fm-page-heading">文件</h2>`，与 LuCI 官方模板（`ucode/template/error404.ut`）一致，即「系统」等页面顶部那一行标题。
-- **精简 UI**：移除侧边栏、快速访问与「此设备」两个虚拟视图及 `navigation` 调用，只保留目录浏览。启动直接打开 `/`；面包屑从「系统磁盘」开始；根目录时「上一级」置灰。主目录设置项改为缩略图缓存说明。
-- **删除「关于」**：按用户要求整块移除（工具栏按钮、对话框、`.fm-about-*` 样式、作者/网站/版权文案及其 po 条目）。
-- **删除设置页**（2026-12-21）：设置项全部固化为常量，界面不再提供设置入口：
-  - 默认显示方式 `view_mode=4`（详情）；工具栏「查看」仍可临时切换，但不再记忆
-  - 系统目录操作 `allow_system_operations=1`，可编辑**所有真实文件**；只有 `/proc`、`/sys`、`/dev`
-    三个虚拟文件系统保持只读（写入会触发内核错误甚至死机，不属于可编辑的真实文件）
-  - 显示隐藏文件 `show_hidden_files=1`
-  - 缩略图 `enable_thumbnails=0`（依赖的 graphicsmagick 未随固件安装，该功能不可用）
-  - uhttpd 超时**不由本插件管理**：沿用 uhttpd 包自带的默认值（`script_timeout=60`、
-    `network_timeout=30`），插件既不读也不写这两个配置
-- **Argon 主题**：插件配色整体改为引用 Argon 3.x token（`--surface-color`、`--text-strong`、`--accent-fill`、`--focus-ring` 等），明暗模式由主题切换，插件不再自带配色、也不再检测深色。模板内联样式是唯一配色来源；`argon-skin.css` 只补页头间距、文字型强调色与控件圆角。
-- **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺失文案；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 由该 po 经 LuCI 的 `po2lmo` 编译，随**主包**安装。独立文件名避免与 `luci-i18n-file-zh-cn` 包冲突；中文已内置，无需再启用该 i18n 包。
+LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 控制器与 htm 模板：
 
-上游原有能力（目录浏览、上传下载、新建/重命名/删除/复制/移动、文本与二进制查看、图片/PDF/视频预览、归档、包安装、终端联动、权限保护等）保留。
+| 层 | 迁移前 | 迁移后 |
+|---|---|---|
+| 后端 | `luasrc/controller/file.lua`（3688 行，30 个接口） | `ucode/filemgmt.uc`（rpcd 插件，ubus 对象 `filemgmt`，19 个方法） |
+| 前端 | `luasrc/view/file/index.htm`（6349 行，内联 CSS + JS） | `htdocs/luci-static/resources/view/file/overview.js`（JS 视图）+ `file.css` |
+| 路由 | 控制器里 `entry(...)` | `root/usr/share/luci/menu.d/luci-app-file.json`（view 类型） |
+| 权限 | 无 | `root/usr/share/rpcd/acl.d/luci-app-file.json`（授予 `filemgmt`） |
+| 依赖 | `luci-compat` + `luci-lua-runtime` | `rpcd` + `rpcd-mod-ucode` + `ucode` + `ucode-mod-fs` + `ucode-mod-uci` |
 
-> 2026-12-21 删除了上游遗留的 `htdocs/luci-static/resources/file/common.css`：其中
-> `h1,h2{color:#333}` 会让页头标题在 Argon 暗色下与底色 `--surface-raised`（同为 #333）
-> 对比度降到 1.00、完全不可见（真机实测），`body{font-family:Arial}` 也会覆盖主题字体；
-> 其余类模板一个都没用。
+**为什么后端走 rpcd 而不是 LuCI controller**：LuCI 的 menu.d `function` action 拿不到 HTTP 请求/应答对象（`http` 是 dispatcher 的模块级变量，函数返回值被当作模板作用域渲染），无法自己写 JSON 应答；rpcd 的 ucode 插件才是标准做法，前端用 `rpc.declare` 调用。实测发现 `call` 类型 action 要过 Lua 兼容层，也不适用。
+
+**新增的 ubus 方法**（`filemgmt`）：`list` / `preferences` / `navigation` / `read_text` / `save_text` / `read_binary` / `read_chunk` / `write_chunk` / `create_directory` / `create_file` / `rename` / `delete` / `batch_delete` / `chmod` / `copy_move` / `archive` / `extract` / `terminal_info` / `space_info`。
+
+### 迁移时踩到的四个坑（判据留档）
+
+1. **rpcd 只扫描 `.uc` 后缀的文件**：装成 `/usr/share/rpcd/ucode/filemgmt`（无后缀）时 `ubus -v list filemgmt` 报 `Not found`；`ucode -c` 却能编译通过。
+2. **rpcd 忽略全局可写的 ucode 插件**：日志 `Ignoring ucode script ... because it is world writable`。Windows 挂载盘复制出来的文件是 `0666/0777`，必须在打包安装段与 postinst 都 `chmod 644`。
+3. **ucode 模块不能用 `export`**：`require` 加载的模块要 `return { ... }` 导出（与 `index.uc` 一致）；用 `import` 会让文件切到 ES module 模式，那样 `return` 反而非法。
+4. **LuCI JS 没有 `dom` 模块**：`require dom` 是 404（`DOM` 只是全局对象）；`view`/`rpc`/`ui` 才是内置模块。
+
+### 保留的全部界面行为
+
+- 菜单与页头显示「文件管理」，路由 `admin/system/file` 不变
+- 桌面端单击选中、双击打开；触屏单击打开；支持 `..` 上级项
+- 路径行显示真实路径（只读可复制），右侧有上传按钮
+- 详情视图列为 名称 | 大小 | 权限 | 所有者 | 组 | 修改时间；权限 `rwx[755]`
+- 图标全部纯色 SVG（`currentColor`），区分普通目录、链接到目录、链接到文件、断链
+- 右键菜单：打开 / 上传 / 新建文件夹 / 新建文件 / 复制到 / 移动到 / 压缩 / 解压 / 属性 / 重命名 / 权限 / 删除
+- `/proc` `/sys` `/dev` 三个虚拟文件系统永远只读；其余系统目录可编辑（用户指定）
+- 设置页已删除，配置固化为常量（`view_mode=4`、`allow_system_operations=1`、`show_hidden_files=1`、`enable_thumbnails=0`、`home_dir=/tmp/root`）
+- uhttpd 超时不由本插件管理，沿用 uhttpd 包默认值 `60/30`
+
+### 尚未实现的旧版能力
+
+以下旧 Lua 版有、ucode 版**暂未实现**（页面里以提示代替）：
+
+- 图片 / PDF / 视频预览（旧版走 `/cgi-bin` 文件直出 + 视频 Range 流；新视图目前显示「暂不可用」）
+- ipk / apk 包安装（旧版通过 `opkg` / `apk` 命令；新后端未提供安装方法）
+- 文本文件保存已实现（`save_text`），但新视图编辑器只做保存，不提供旧的格式化工具栏
+- 终端联动（`terminal_info` 只返回工具可用性）
+
+## 早前的界面迭代（2026-12-15 / 2026-12-21）
+
+- **路径行上传按钮**：工具栏最右侧有上传按钮，上传到当前目录；右键菜单里的两个上传项已删除
+- **纯色 SVG 图标 + 链接区分**：文件类型图标统一为单色描边；`folder_dir`/`folder_link`/`link`/`link_broken`
+- **详情视图列与权限格式**：名称 | 大小 | 权限 | 所有者 | 组 | 修改时间，删除「类型」列；权限 `rwx[755]`，大小与权限右对齐；所有者与组从 `/etc/passwd`、`/etc/group` 解析
+- **底部详情栏已删**：权限改为详情视图第 3 列（在「大小」之后）
+- **去掉目录大标题**：「..」项改用文件夹图标
+- **地址栏显示真实路径**：只读输入框，点击即全选
+- **工具栏精简**：删除返回/前进/上一级三个按钮，上级改为列表顶部 `..` 项
+- **显示名「文件管理」**：菜单、页头、`LUCI_TITLE` 均改名；路由、包名、控制器模块名不变
+- **单击选中 / 双击打开**：桌面端单击只选中、双击才打开（修掉双击触发三次 `open_item` 的缺陷）
+- **Argon 主题**：配色全部引用 Argon 3.x token，明暗由主题切换
+- **中文界面**：`po/zh_Hans/file.po` 已补齐；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 随主包安装
 
 ## 目录结构
 
 ```
 Makefile                                 标准 LuCI 应用 Makefile（include $(TOPDIR)/feeds/luci/luci.mk）
-luasrc/controller/file.lua        上游 controller
-luasrc/view/file/index.htm        精简 UI + Argon 皮肤引用后的模板
-htdocs/luci-static/resources/file/  jquery、图标、argon-skin.css
-po/zh_Hans/file.po                完整中文翻译源（上游 + 补充）
-root/usr/lib/lua/luci/i18n/…lmo          随主包安装的编译后语言包
-tests/verify-template.sh / .lua          真实 LuCI 模板解析器 + lmo 验证
-tests/sdk-package.mk                     不带 feeds 的独立 SDK 打包 Makefile
-LICENSE                                  上游 MIT 许可
+ucode/filemgmt.uc                        rpcd ucode 后端（ubus 对象 filemgmt，19 个方法）
+htdocs/luci-static/resources/view/file/overview.js   LuCI JS 视图
+htdocs/luci-static/resources/file/file.css          样式表（Argon token 配色）
+htdocs/luci-static/resources/file/icons/*.svg       12 个纯色图标
+root/usr/share/luci/menu.d/luci-app-file.json       菜单路由（view 类型）
+root/usr/share/rpcd/acl.d/luci-app-file.json         ACL（授予 filemgmt）
+root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo   内置中文语言包（LuCI 的 i18n 目录仍沿用 lua 路径）
+root/etc/config/file                    UCI 默认值（不再被读取，仅保留兼容）
+po/zh_Hans/file.po                      中文翻译源
+tests/verify.sh                         结构 / 安全 / 翻译自检
+tests/sdk-package.mk                    不带 feeds 的独立 SDK 打包 Makefile
+LICENSE                                 上游 MIT 许可
 ```
 
 ## 编译
@@ -69,11 +99,11 @@ cd $SDK && make package/file/compile
 在 WSL Debian（或 Linux）执行：
 
 ```sh
-bash tests/verify-template.sh
+bash tests/verify.sh
 ```
 
-依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`、`curl`。脚本会从 `immortalwrt/luci` 固定提交编译真实模板解析器与 `po2lmo`，用 po 重编 lmo 与仓库内文件逐字节比对，再断言页头标题行、皮肤、精简 UI、关于已删除与中文渲染。
+脚本检查目录结构、包依赖、ucode 编译、19 个方法导出、前端 JS 语法与关键函数、图标纯色、po 与 lmo 一致，共 58 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
 
 ## 许可证
 
-MIT，见 `LICENSE`。上游作者 destan19；本仓库修改：Argon 适配、精简 UI 与中文化。
+MIT，见 `LICENSE`。上游作者 destan19；本仓库修改：Argon 适配、精简 UI、中文化与 ucode + JS 迁移。

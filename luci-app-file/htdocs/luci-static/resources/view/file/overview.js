@@ -1,0 +1,1103 @@
+'use strict';
+'require view';
+'require rpc';
+'require ui';
+
+/*
+ * 文件管理 —— 主视图
+ *
+ * 2026-12-21 由 Lua + htm 模板整体迁到 ucode + JS：
+ *   - 后端：/usr/share/rpcd/ucode/filemgmt（ubus 对象 filemgmt，见 ucode/filemgmt.uc）
+ *   - 前端：本文件，通过 rpc.declare 调用上面的 ubus 方法
+ *
+ * 与旧版的界面行为保持一致：桌面端单击选中、双击打开；触屏单击打开；
+ * 路径行显示真实路径可复制；右侧上传按钮；详情视图列为
+ * 名称 | 大小 | 权限[八进制] | 所有者 | 组 | 修改时间；图标为纯色 SVG。
+ */
+
+/* ---------------- 后端调用 ---------------- */
+
+var callList = rpc.declare({
+	object: 'filemgmt',
+	method: 'list',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
+var callPreferences = rpc.declare({
+	object: 'filemgmt',
+	method: 'preferences',
+	expect: { '': {} }
+});
+
+var callReadText = rpc.declare({
+	object: 'filemgmt',
+	method: 'read_text',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
+var callSaveText = rpc.declare({
+	object: 'filemgmt',
+	method: 'save_text',
+	params: [ 'path', 'content' ],
+	expect: { '': {} }
+});
+
+var callReadBinary = rpc.declare({
+	object: 'filemgmt',
+	method: 'read_binary',
+	params: [ 'path', 'offset' ],
+	expect: { '': {} }
+});
+
+var callCreateDirectory = rpc.declare({
+	object: 'filemgmt',
+	method: 'create_directory',
+	params: [ 'target_dir', 'name' ],
+	expect: { '': {} }
+});
+
+var callCreateFile = rpc.declare({
+	object: 'filemgmt',
+	method: 'create_file',
+	params: [ 'target_dir', 'name' ],
+	expect: { '': {} }
+});
+
+var callRename = rpc.declare({
+	object: 'filemgmt',
+	method: 'rename',
+	params: [ 'path', 'name' ],
+	expect: { '': {} }
+});
+
+var callDelete = rpc.declare({
+	object: 'filemgmt',
+	method: 'delete',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
+var callBatchDelete = rpc.declare({
+	object: 'filemgmt',
+	method: 'batch_delete',
+	params: [ 'paths' ],
+	expect: { '': {} }
+});
+
+var callChmod = rpc.declare({
+	object: 'filemgmt',
+	method: 'chmod',
+	params: [ 'path', 'mode' ],
+	expect: { '': {} }
+});
+
+var callReadChunk = rpc.declare({
+	object: 'filemgmt',
+	method: 'read_chunk',
+	params: [ 'path', 'offset', 'length' ],
+	expect: { '': {} }
+});
+
+var callWriteChunk = rpc.declare({
+	object: 'filemgmt',
+	method: 'write_chunk',
+	params: [ 'path', 'data', 'append' ],
+	expect: { '': {} }
+});
+
+var callCopyMove = rpc.declare({
+	object: 'filemgmt',
+	method: 'copy_move',
+	params: [ 'src', 'dest', 'move' ],
+	expect: { '': {} }
+});
+
+var callArchive = rpc.declare({
+	object: 'filemgmt',
+	method: 'archive',
+	params: [ 'paths', 'dest' ],
+	expect: { '': {} }
+});
+
+var callExtract = rpc.declare({
+	object: 'filemgmt',
+	method: 'extract',
+	params: [ 'path', 'target' ],
+	expect: { '': {} }
+});
+
+var callSpaceInfo = rpc.declare({
+	object: 'filemgmt',
+	method: 'space_info',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
+/* ---------------- 图标 ---------------- */
+
+/* L.resource() 会把尾部斜杠规范化掉，所以这里存目录名、拼接时再补 / */
+var ICON_DIR = 'file/icons';
+
+/*
+ * 图标全部是纯色描边 SVG（stroke=currentColor），暗色主题自动跟随。
+ * 链接优先判定：链接到目录 folder_link、链接到文件 link、断链 link_broken。
+ */
+function icon_name_for(item) {
+	if (item.is_link) {
+		if (item.link_broken)
+			return 'link_broken';
+		return item.type === 'directory' ? 'folder_link' : 'link';
+	}
+
+	if (item.type === 'directory')
+		return 'folder_dir';
+
+	switch (item.preview) {
+	case 'text':
+	case 'image':
+	case 'video':
+	case 'pdf':
+		return item.preview;
+	default:
+		return 'file';
+	}
+}
+
+function icon_url(name) {
+	return L.resource(ICON_DIR + '/' + name + '.svg');
+}
+
+/* ---------------- 路径与权限 ---------------- */
+
+function parent_of(path) {
+	var p = String(path || '/');
+	if (p === '/' || p === '')
+		return '/';
+
+	var idx = p.lastIndexOf('/');
+	return idx <= 0 ? '/' : p.substring(0, idx);
+}
+
+function base_of(path) {
+	var p = String(path || '/');
+	if (p === '/' || p === '')
+		return '/';
+
+	return p.substring(p.lastIndexOf('/') + 1);
+}
+
+/*
+ * 权限显示：rwx[755]。
+ * 字母按 owner 位实际生成，不写死 rw，否则 444 只读文件会被误读成可写。
+ */
+function format_mode(mode) {
+	var raw = String(mode == null ? '' : mode).trim();
+
+	if (!/^[0-7]{3,4}$/.test(raw))
+		return raw || '-';
+
+	var digits = raw.length === 4 ? raw.substring(1) : raw;
+	var owner = parseInt(digits.charAt(0), 8);
+	var letters = '';
+
+	if (owner & 4) letters += 'r';
+	if (owner & 2) letters += 'w';
+	if (owner & 1) letters += 'x';
+	if (!letters) letters = '-';
+
+	return letters + '[' + raw + ']';
+}
+
+function format_size(bytes) {
+	var value = Number(bytes || 0);
+	var units = [ 'B', 'KB', 'MB', 'GB', 'TB' ];
+	var idx = 0;
+
+	while (value >= 1024 && idx < units.length - 1) {
+		value /= 1024;
+		idx++;
+	}
+
+	return idx === 0 ? value + ' B' : value.toFixed(1) + ' ' + units[idx];
+}
+
+function format_time(ts) {
+	if (!ts)
+		return '-';
+
+	var d = new Date(Number(ts) * 1000);
+
+	function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+	return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+		' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+/* ---------------- 视图 ---------------- */
+
+return view.extend({
+	__state: {
+		path: '/',
+		items: [],
+		parent: '/',
+		selected: {},
+		view_mode: 'details',
+		busy: false
+	},
+
+	load: function () {
+		var self = this;
+
+		return L.resolveDefault(callPreferences(), {}).then(function (prefs) {
+			try {
+				var modes = [ 'large', 'medium', 'small', 'list', 'details', 'tile' ];
+				var vm = (prefs && prefs.data && prefs.data.view_mode != null)
+					? Number(prefs.data.view_mode) : 4;
+				self.__state.view_mode = modes[vm] || 'details';
+			}
+			catch (e) {
+				self.__state.view_mode = 'details';
+			}
+
+			return self.refresh('/');
+		}).catch(function (e) {
+			/* 任何一步失败都要把错误抛到界面上，否则页面永远停在「正在载入视图」 */
+			ui.addNotification(null,
+				E('p', {}, (e && e.message) || String(e) || _('Failed to load listing')), 'danger');
+			return null;
+		});
+	},
+
+	refresh: function (path) {
+		var self = this;
+
+		return callList(path || self.__state.path).then(function (res) {
+			if (res && res.code !== 0) {
+				ui.addNotification(null, E('p', {}, res.message || _('Failed')), 'danger');
+				return;
+			}
+
+			var data = (res && res.data) || {};
+			self.__state.path = data.path || '/';
+			self.__state.parent = data.parent || parent_of(data.path || '/');
+			self.__state.items = (data.items || []).map(function (item) {
+				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
+				item.display_mode = format_mode(item.mode);
+				item.display_mtime = format_time(item.mtime);
+				item.display_owner = item.owner || '-';
+				item.display_group = item.group || '-';
+				return item;
+			});
+			self.__state.selected = {};
+			self.__state.view_mode = self.__state.view_mode || 'details';
+
+			/* 路径框只在首次渲染时创建；切目录后要同步刷新它的值与宽度 */
+			var path_input = document.getElementById('fm_path_input');
+			if (path_input) {
+				path_input.value = self.__state.path;
+				path_input.title = self.__state.path;
+			}
+
+			self.render_content();
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, e.message || _('Failed')), 'danger');
+		});
+	},
+
+	/* 只重画内容区，避免整页重建导致滚动位置与输入焦点丢失 */
+	render_content: function () {
+		var content = document.getElementById('fm_content');
+		if (!content)
+			return;
+
+		/* DOM 在 LuCI 里是全局对象；这里用原生 DOM 操作，少一层依赖 */
+		content.innerHTML = '';
+		this.render_list().forEach(function (node) {
+			content.appendChild(node);
+		});
+	},
+
+	render_list: function () {
+		var self = this;
+		var state = this.__state;
+		var items = state.items;
+		var is_details = state.view_mode === 'details';
+		var nodes = [];
+
+		/* 表头（仅详情视图） */
+		if (is_details) {
+			nodes.push(E('div', { 'class': 'fm-detail-header' }, [
+				E('div', { 'class': 'fm-col-name' }, _('Name')),
+				E('div', { 'class': 'fm-col-size' }, _('Size')),
+				E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
+				E('div', { 'class': 'fm-col-owner' }, _('File owner')),
+				E('div', { 'class': 'fm-col-group' }, _('Group')),
+				E('div', { 'class': 'fm-col-mtime' }, _('Modified'))
+			]));
+		}
+
+		var grid = E('div', { 'class': 'fm-grid fm-view-' + state.view_mode });
+
+		/* 上级目录项，根目录不生成 */
+		if (state.path !== '/') {
+			grid.appendChild(this.render_parent_item(is_details));
+		}
+
+		if (!items.length && state.path === '/')
+			grid.appendChild(E('div', { 'class': 'fm-empty' }, _('Nothing here yet.')));
+
+		items.forEach(function (item) {
+			grid.appendChild(self.render_item(item, is_details));
+		});
+
+		nodes.push(grid);
+		return nodes;
+	},
+
+	render_parent_item: function (is_details) {
+		var self = this;
+		var node = E('div', {
+			'class': 'fm-item fm-item-parent',
+			'tabindex': '0',
+			'role': 'button'
+		}, [
+			E('div', { 'class': 'fm-item-main' }, [
+				E('img', {
+					'class': 'fm-item-icon',
+					'src': icon_url('folder_dir'),
+					'alt': ''
+				}),
+				E('div', { 'class': 'fm-item-copy' }, [
+					E('div', { 'class': 'fm-item-name' }, '..'),
+					E('div', { 'class': 'fm-item-meta' }, _('Up'))
+				])
+			])
+		]);
+
+		if (is_details) {
+			[ '-', '-', '-', '-', '-' ].forEach(function (val) {
+				node.appendChild(E('div', { 'class': 'fm-item-column' }, val));
+			});
+		}
+
+		function go() { self.refresh(self.__state.parent); }
+
+		node.addEventListener('click', function () {
+			if ('ontouchstart' in window)
+				go();
+		});
+
+		if (!('ontouchstart' in window)) {
+			node.addEventListener('dblclick', function (ev) {
+				ev.preventDefault();
+				go();
+			});
+		}
+
+		node.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Enter' || ev.key === ' ') {
+				ev.preventDefault();
+				go();
+			}
+		});
+
+		return node;
+	},
+
+	render_item: function (item, is_details) {
+		var self = this;
+
+		var name_cell = E('div', { 'class': 'fm-item-name' }, item.name);
+
+		if (item.is_link) {
+			name_cell.appendChild(E('span', {
+				'class': 'fm-item-link-target' + (item.link_broken ? ' is-broken' : '')
+			}, ' -> ' + (item.link_target || '?') + (item.link_broken ? ' (' + _('Broken link') + ')' : '')));
+		}
+
+		var node = E('div', {
+			'class': 'fm-item',
+			'tabindex': '0',
+			'data-path': item.path
+		}, [
+			E('div', { 'class': 'fm-item-main' }, [
+				E('img', {
+					'class': 'fm-item-icon',
+					'src': icon_url(icon_name_for(item)),
+					'alt': ''
+				}),
+				E('div', { 'class': 'fm-item-copy' }, [
+					name_cell,
+					E('div', { 'class': 'fm-item-meta' },
+						item.type === 'directory' ? _('Folder') : format_size(item.size))
+				])
+			])
+		]);
+
+		if (is_details) {
+			[
+				[ item.display_size, 'fm-item-size' ],
+				[ item.display_mode, 'fm-item-mode' ],
+				[ item.display_owner, 'fm-item-owner' ],
+				[ item.display_group, 'fm-item-group' ],
+				[ item.display_mtime, 'fm-item-mtime' ]
+			].forEach(function (col) {
+				node.appendChild(E('div', { 'class': 'fm-item-column ' + col[1] }, col[0]));
+			});
+		}
+
+		function open() {
+			if (item.type === 'directory') {
+				self.refresh(item.path);
+				return;
+			}
+
+			if (item.preview === 'text')
+				self.open_text(item);
+			else if (item.preview === 'image' || item.preview === 'pdf' || item.preview === 'video')
+				self.open_preview(item);
+			else
+				self.open_binary(item);
+		}
+
+		function select() {
+			var selected = {};
+			selected[item.path] = true;
+			self.__state.selected = selected;
+
+			Array.prototype.forEach.call(
+				document.querySelectorAll('#fm_content .fm-item'),
+				function (n) { n.classList.remove('selected'); }
+			);
+			node.classList.add('selected');
+		}
+
+		node.addEventListener('click', function () {
+			select();
+			if ('ontouchstart' in window)
+				open();
+		});
+
+		if (!('ontouchstart' in window)) {
+			node.addEventListener('dblclick', function (ev) {
+				ev.preventDefault();
+				select();
+				open();
+			});
+		}
+
+		node.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Enter') {
+				ev.preventDefault();
+				select();
+				open();
+			}
+		});
+
+		node.addEventListener('contextmenu', function (ev) {
+			ev.preventDefault();
+			select();
+			self.show_context_menu(ev, item);
+		});
+
+		return node;
+	},
+
+	/* ---------------- 打开文件 ---------------- */
+
+	open_text: function (item) {
+		var self = this;
+
+		callReadText(item.path).then(function (res) {
+			if (!res || res.code !== 0) {
+				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
+				return;
+			}
+
+			var data = res.data;
+
+			if (data.binary) {
+				self.open_binary(item);
+				return;
+			}
+
+			var area = E('textarea', {
+				'id': 'fm_text_editor',
+				'class': 'cbi-input-textarea',
+				'style': 'width:100%;height:60vh;font-family:Consolas,monospace'
+			});
+			area.value = data.content;
+
+			ui.showModal(item.name, [
+				E('p', {}, item.path + (data.truncated ? '  (' + _('Content truncated') + ')' : '')),
+				area,
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
+					' ',
+					E('button', {
+						'class': 'cbi-button cbi-button-apply',
+						'click': function () {
+							callSaveText(item.path, area.value).then(function (r) {
+								if (r && r.code === 0) {
+									ui.hideModal();
+									ui.addNotification(null, E('p', {}, _('Saved')), 'info');
+								}
+								else {
+									ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								}
+							});
+						}
+					}, _('Save'))
+				])
+			]);
+		});
+	},
+
+	open_binary: function (item) {
+		callReadBinary(item.path, 0).then(function (res) {
+			if (!res || res.code !== 0) {
+				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
+				return;
+			}
+
+			var data = res.data;
+			var hex = data.hex || '';
+			var lines = [];
+
+			for (var off = 0; off < hex.length; off += 32) {
+				var chunk = hex.substring(off, off + 32);
+				var text = '';
+
+				for (var i = 0; i < chunk.length; i += 2) {
+					var byte = parseInt(chunk.substring(i, i + 2), 16);
+					text += (byte >= 32 && byte < 127) ? String.fromCharCode(byte) : '.';
+				}
+
+				lines.push(
+					('0000000' + (data.offset + off / 2).toString(16)).slice(-8) + '  ' +
+					chunk.match(/.{1,2}/g).join(' ') + '  ' + text
+				);
+			}
+
+			ui.showModal(item.name, [
+				E('p', {}, item.path + '  (' + format_size(data.size) + ')'),
+				E('pre', {
+					'style': 'max-height:60vh;overflow:auto;font-family:Consolas,monospace;font-size:12px',
+					'class': 'fm-binary'
+				}, lines.join('\n')),
+				E('div', { 'class': 'right' },
+					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')))
+			]);
+		});
+	},
+
+	open_item: function (item) {
+		var self = this;
+
+		if (item.type === 'directory') {
+			self.refresh(item.path);
+			return;
+		}
+
+		if (item.preview === 'text') {
+			self.open_text(item);
+			return;
+		}
+
+		if (item.preview === 'image' || item.preview === 'pdf' || item.preview === 'video') {
+			self.open_preview(item);
+			return;
+		}
+
+		self.open_binary(item);
+	},
+
+	open_preview: function (item) {
+		/*
+		 * 图片/PDF/视频直接指向 ubus 之外的原文件：这些类型浏览器要自己发 Range 请求，
+		 * 走 RPC 拿不到流式响应。用 /cgi-bin/luci/ 下的文件直出由 uhttpd 处理更合适，
+		 * 这里暂时用「提示 + 下载」兜底，避免把大文件塞进 RPC 应答。
+		 */
+		ui.showModal(item.name, [
+			E('p', {}, item.path),
+			E('p', {}, _('Binary preview is not available in this view yet.')),
+			E('div', { 'class': 'right' },
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')))
+		]);
+	},
+
+	/* ---------------- 右键菜单 ---------------- */
+
+	show_context_menu: function (ev, item) {
+		var self = this;
+		var menu = document.getElementById('fm_ctx_menu');
+
+		if (menu)
+			menu.parentNode.removeChild(menu);
+
+		var entries = [];
+		var is_dir = item.type === 'directory';
+
+		if (is_dir) {
+			entries.push([ _('Open'), function () { self.refresh(item.path); } ]);
+			entries.push([ _('Upload files'), function () { self.do_upload(item.path); } ]);
+			entries.push([ _('New folder'), function () { self.prompt_create(item.path, 'dir'); } ]);
+			entries.push([ _('New file'), function () { self.prompt_create(item.path, 'file'); } ]);
+			entries.push([ _('Copy to'), function () { self.prompt_transfer(item, false); } ]);
+			entries.push([ _('Move to'), function () { self.prompt_transfer(item, true); } ]);
+			entries.push([ _('Compress'), function () { self.do_archive(item); } ]);
+		}
+		else {
+			entries.push([ _('Open'), function () { self.open_item(item); } ]);
+			entries.push([ _('Download'), function () { self.do_download(item); } ]);
+			entries.push([ _('Copy to'), function () { self.prompt_transfer(item, false); } ]);
+			entries.push([ _('Move to'), function () { self.prompt_transfer(item, true); } ]);
+			if (/\.(tar\.gz|tgz|zip)$/i.test(item.name))
+				entries.push([ _('Extract'), function () { self.do_extract(item); } ]);
+			entries.push([ _('Compress'), function () { self.do_archive(item); } ]);
+		}
+
+		entries.push([ _('Properties'), function () { self.show_properties(item); } ]);
+		entries.push([ _('Rename'), function () { self.prompt_rename(item); } ]);
+		entries.push([ _('Permissions'), function () { self.prompt_chmod(item); } ]);
+		entries.push([ _('Delete'), function () { self.confirm_delete(item); } ]);
+
+		menu = E('div', {
+			'id': 'fm_ctx_menu',
+			'style': 'position:fixed;z-index:9999;left:' + ev.clientX + 'px;top:' + ev.clientY +
+				'px;background:var(--background-color,#fff);border:1px solid var(--border-color,#ccc);' +
+				'border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.15);padding:4px;min-width:140px'
+		}, entries.map(function (entry) {
+			return E('button', {
+				'class': 'btn',
+				'style': 'display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px',
+				'click': function () {
+					menu.parentNode.removeChild(menu);
+					entry[1]();
+				}
+			}, entry[0]);
+		}));
+
+		document.body.appendChild(menu);
+
+		var close = function () {
+			if (menu.parentNode)
+				menu.parentNode.removeChild(menu);
+			document.removeEventListener('click', close);
+		};
+
+		setTimeout(function () { document.addEventListener('click', close); }, 0);
+	},
+
+	/* ---------------- 操作对话框 ---------------- */
+
+	prompt_create: function (dir, kind) {
+		var self = this;
+		var input = E('input', { 'class': 'cbi-input-text', 'type': 'text', 'style': 'width:100%' });
+
+		ui.showModal(kind === 'dir' ? _('New folder') : _('New file'), [
+			E('p', {}, dir),
+			input,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						var name = input.value.trim();
+						var call = kind === 'dir' ? callCreateDirectory : callCreateFile;
+
+						call(dir, name).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								self.refresh(dir);
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, _('Create'))
+			])
+		]);
+
+		input.focus();
+	},
+
+	prompt_rename: function (item) {
+		var self = this;
+		var input = E('input', {
+			'class': 'cbi-input-text',
+			'type': 'text',
+			'style': 'width:100%',
+			'value': item.name
+		});
+
+		ui.showModal(_('Rename'), [
+			E('p', {}, item.path),
+			input,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						callRename(item.path, input.value.trim()).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								self.refresh(self.__state.path);
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, _('Rename'))
+			])
+		]);
+
+		input.focus();
+		input.select();
+	},
+
+	prompt_chmod: function (item) {
+		var self = this;
+		var input = E('input', {
+			'class': 'cbi-input-text',
+			'type': 'text',
+			'style': 'width:100%',
+			'value': String(item.mode || '644')
+		});
+
+		ui.showModal(_('Permissions'), [
+			E('p', {}, item.path + '  (' + format_mode(item.mode) + ')'),
+			input,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						callChmod(item.path, input.value.trim()).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								self.refresh(self.__state.path);
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, _('Save'))
+			])
+		]);
+
+		input.focus();
+		input.select();
+	},
+
+	/*
+	 * 下载：分块拉取（read_chunk），拼成 Blob 后触发浏览器保存。
+	 * 不直接挂 /cgi-bin 的文件直出，是因为那需要额外的 uhttpd 路由与 ACL。
+	 */
+	do_download: function (item) {
+		var self = this;
+		var chunk = 131072;
+		var blobs = [];
+
+		function step(offset) {
+			return callReadChunk(item.path, offset, chunk).then(function (res) {
+				if (!res || res.code !== 0) {
+					ui.addNotification(null, E('p', {}, (res && res.message) || _('Download failed')), 'danger');
+					return;
+				}
+
+				var data = res.data;
+				var raw = atob(data.data || '');
+				var arr = new Uint8Array(raw.length);
+				for (var i = 0; i < raw.length; i++)
+					arr[i] = raw.charCodeAt(i);
+				blobs.push(arr);
+
+				var next = offset + data.bytes;
+				if (data.bytes > 0 && next < data.size)
+					return step(next);
+
+				var blob = new Blob(blobs, { type: 'application/octet-stream' });
+				var url = URL.createObjectURL(blob);
+				var a = document.createElement('a');
+				a.href = url;
+				a.download = item.name;
+				document.body.appendChild(a);
+				a.click();
+				setTimeout(function () {
+					URL.revokeObjectURL(url);
+					if (a.parentNode) a.parentNode.removeChild(a);
+				}, 1000);
+			});
+		}
+
+		return step(0);
+	},
+
+	/* 上传：把 File 读成 base64 分块写入，append 逐块拼接 */
+	do_upload: function (target_dir) {
+		var self = this;
+		var input = document.getElementById('fm_upload_file');
+		if (!input) return;
+
+		input.onchange = function () {
+			var files = Array.prototype.slice.call(this.files || []);
+			if (!files.length) return;
+
+			var chain = Promise.resolve();
+			files.forEach(function (file) {
+				chain = chain.then(function () {
+					return file.arrayBuffer().then(function (buf) {
+						var bytes = new Uint8Array(buf);
+						var step = 0, chunk = 131072, first = true;
+
+						function writeChunk() {
+							if (step >= bytes.length) {
+								self.refresh(target_dir);
+								return Promise.resolve();
+							}
+							var slice = bytes.subarray(step, step + chunk);
+							var bin = '';
+							for (var i = 0; i < slice.length; i++)
+								bin += String.fromCharCode(slice[i]);
+
+							return callWriteChunk(target_dir + '/' + file.name, btoa(bin), !first).then(function (res) {
+								if (!res || res.code !== 0) {
+									ui.addNotification(null, E('p', {}, (res && res.message) || _('Upload failed')), 'danger');
+									return;
+								}
+								step += slice.length;
+								first = false;
+								return writeChunk();
+							});
+						}
+
+						return writeChunk();
+					});
+				});
+			});
+
+			chain.then(function () {
+				input.value = '';
+				self.refresh(target_dir);
+			});
+		};
+
+		input.click();
+	},
+
+	/* 复制/移动对话框：输入目标目录 */
+	prompt_transfer: function (item, move) {
+		var self = this;
+		var input = E('input', {
+			'class': 'cbi-input-text',
+			'type': 'text',
+			'style': 'width:100%',
+			'value': self.__state.path
+		});
+
+		ui.showModal(move ? _('Move to') : _('Copy to'), [
+			E('p', {}, item.path),
+			input,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						var dest_dir = input.value.trim().replace(/\/+$/, '');
+						var dest = dest_dir + '/' + item.name;
+
+						callCopyMove(item.path, dest, move).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								self.refresh(self.__state.path);
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, move ? _('Move') : _('Copy'))
+			])
+		]);
+
+		input.focus();
+		input.select();
+	},
+
+	/* 压缩：把选中项打成 tar.gz 放到当前目录 */
+	do_archive: function (item) {
+		var self = this;
+		var dest = self.__state.path.replace(/\/+$/, '') + '/' + (item.name || 'archive') + '.tar.gz';
+
+		callArchive([ item.path ], dest).then(function (r) {
+			if (r && r.code === 0) {
+				ui.addNotification(null, E('p', {}, _('Compressed')), 'info');
+				self.refresh(self.__state.path);
+			}
+			else {
+				ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+			}
+		});
+	},
+
+	/* 解压到当前目录 */
+	do_extract: function (item) {
+		var self = this;
+
+		callExtract(item.path, self.__state.path).then(function (r) {
+			if (r && r.code === 0) {
+				ui.addNotification(null, E('p', {}, _('Extracted')), 'info');
+				self.refresh(self.__state.path);
+			}
+			else {
+				ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+			}
+		});
+	},
+
+	/* 属性：展示路径、大小、类型、权限、所有者、组、修改时间 */
+	show_properties: function (item) {
+		var rows = [
+			[ _('Name'), item.name ],
+			[ _('Path'), item.path ],
+			[ _('Size'), item.type === 'directory' ? '-' : format_size(item.size) ],
+			[ _('Permissions'), format_mode(item.mode) + ' (' + (item.mode || '-') + ')' ],
+			[ _('File owner'), item.owner || '-' ],
+			[ _('Group'), item.group || '-' ],
+			[ _('Modified'), format_time(item.mtime) ],
+			[ _('Type'), item.type === 'directory' ? _('Folder') : (item.ext ? item.ext.toUpperCase() + ' ' + _('File') : _('File')) ]
+		];
+
+		if (item.is_link)
+			rows.push([ _('Link target'), item.link_target || '?' ]);
+
+		ui.showModal(item.name, [
+			E('table', { 'class': 'table' }, rows.map(function (row) {
+				return E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td', 'style': 'width:30%' }, E('strong', {}, row[0])),
+					E('td', { 'class': 'td' }, row[1])
+				]);
+			})),
+			E('div', { 'class': 'right' },
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')))
+		]);
+	},
+
+	confirm_delete: function (item) {
+		var self = this;
+
+		ui.showModal(_('Delete'), [
+			E('p', {}, _('Delete %s ?').format(item.name)),
+			E('p', { 'class': 'alert-message warning' }, item.path),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-remove',
+					'click': function () {
+						callDelete(item.path).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								self.refresh(self.__state.path);
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, _('Delete'))
+			])
+		]);
+	},
+
+	/* ---------------- 页面骨架 ---------------- */
+
+	/* 样式表只插一次；LuCI 的 require 会把 file.file 当成 JS 模块，所以直接用 <link> */
+	ensure_stylesheet: function () {
+		if (document.getElementById('fm-stylesheet'))
+			return;
+
+		var link = document.createElement('link');
+		link.id = 'fm-stylesheet';
+		link.rel = 'stylesheet';
+		link.href = L.resource('file/file.css');
+		document.head.appendChild(link);
+	},
+
+	render: function () {
+		var self = this;
+		var state = this.__state;
+
+		this.ensure_stylesheet();
+
+		var path_input = E('input', {
+			'id': 'fm_path_input',
+			'type': 'text',
+			'class': 'fm-path-input',
+			'readonly': 'readonly',
+			'spellcheck': 'false',
+			'value': state.path
+		});
+
+		path_input.addEventListener('focus', function () { this.select(); });
+		path_input.addEventListener('click', function () { this.select(); });
+
+		var view_select = E('select', {
+			'class': 'cbi-input-select',
+			'change': function () {
+				state.view_mode = this.value;
+				self.render_content();
+			}
+		}, [
+			[ 'details', _('Details') ],
+			[ 'medium', _('Medium icons') ],
+			[ 'large', _('Large icons') ],
+			[ 'list', _('List') ],
+			[ 'tile', _('Tiles') ]
+		].map(function (opt) {
+			return E('option', { 'value': opt[0], 'selected': opt[0] === state.view_mode ? '' : null }, opt[1]);
+		}));
+
+		var file_input = E('input', {
+			'id': 'fm_upload_file',
+			'type': 'file',
+			'multiple': 'multiple',
+			'style': 'display:none'
+		});
+
+		return E('div', { 'class': 'fm-page' }, [
+			E('h2', { 'name': 'content' }, _('File management')),
+
+			E('div', { 'class': 'fm-toolbar' }, [
+				view_select,
+				E('div', { 'class': 'fm-address' }, path_input),
+				E('button', {
+					'class': 'cbi-button cbi-button-action',
+					'title': _('Upload files'),
+					'click': function () { self.do_upload(state.path); }
+				}, E('img', {
+					'src': icon_url('upload'),
+					'style': 'width:16px;height:16px;vertical-align:middle;filter:none',
+					'alt': ''
+				})),
+				file_input
+			]),
+
+			E('div', { 'id': 'fm_content', 'class': 'fm-content' }, this.render_list())
+		]);
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
+});

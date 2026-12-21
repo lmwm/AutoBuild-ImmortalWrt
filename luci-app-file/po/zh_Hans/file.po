@@ -873,3 +873,6 @@ msgstr "缩略图缓存保存在该目录的 .cache/pictures 下。"
 
 msgid "Broken link"
 msgstr "已失效"
+
+msgid "File owner"
+msgstr "所有者"
