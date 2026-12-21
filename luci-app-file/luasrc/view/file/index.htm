@@ -127,6 +127,12 @@
     box-shadow: 0 0 0 2px var(--fm-accent-soft);
 }
 
+/* 路径行最右侧的上传按钮：与工具按钮同尺寸，靠右贴合 */
+.fm-upload-button {
+    flex: 0 0 auto;
+    margin-left: 4px;
+}
+
 /* 列表顶部的「..」上级目录项：外观沿用普通目录项 */
 .fm-item-parent .fm-item-meta {
     color: var(--fm-muted);
@@ -324,6 +330,28 @@
     width: 44px;
     height: 44px;
     flex: 0 0 auto;
+    /*
+     * 文件类型图标是纯色 SVG（stroke="currentColor"），
+     * 这里给一个略淡于正文的颜色，避免整片图标比文件名更抢眼；
+     * 链接与断链图标在下方单独着色，便于一眼分辨。
+     */
+    color: var(--fm-muted);
+}
+
+/* 符号链接：偏蓝，与普通文件区分 */
+.fm-item .fm-item-icon[src$="link.svg"] {
+    color: var(--fm-accent);
+}
+
+/* 断链：偏红，提示目标不存在 */
+.fm-item .fm-item-icon[src$="link_broken.svg"] {
+    color: var(--fm-danger);
+}
+
+/* 目录（含链接到目录）：用正文色，保持目录比文件醒目 */
+.fm-item .fm-item-icon[src$="folder_dir.svg"],
+.fm-item .fm-item-icon[src$="folder_link.svg"] {
+    color: var(--fm-text);
 }
 
 .fm-item-thumbnail-frame {
@@ -449,11 +477,67 @@
     min-height: 78px;
 }
 
-/* 名称 | 大小 | 权限 | 类型 | 修改时间（权限列在大小之后，2026-12-21） */
+/*
+ * 名称 | 大小 | 权限 | 所有者 | 组 | 修改时间
+ * 大小/权限右对齐并用等宽字体，数字位数对齐后才看得出差异；
+ * 所有者与组给固定窄列，名字过长省略。
+ */
 .fm-detail-header,
 .fm-view-details .fm-item {
-    grid-template-columns: minmax(180px, 2fr) minmax(80px, .7fr) minmax(90px, .8fr) minmax(110px, 1fr) minmax(130px, 1fr);
+    grid-template-columns:
+        minmax(160px, 2fr)   /* 名称 */
+        minmax(72px, .6fr)   /* 大小 */
+        minmax(96px, .8fr)   /* 权限 */
+        minmax(80px, .7fr)   /* 所有者 */
+        minmax(70px, .6fr)   /* 组 */
+        minmax(120px, 1fr);  /* 修改时间 */
     align-items: center;
+}
+
+.fm-item-size,
+.fm-item-mode,
+.fm-col-size,
+.fm-col-mode {
+    text-align: right;
+}
+
+.fm-item-size,
+.fm-item-mode {
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 表头与数据行的各列都留一点左右内边距，否则「权限」右对齐与
+ * 「所有者」左对齐两段文字会贴在一起（曾出现「权限所有者」连成一片）。
+ */
+.fm-detail-header > div,
+.fm-view-details .fm-item > .fm-item-column {
+    padding: 0 8px;
+}
+
+.fm-detail-header > div:first-child,
+.fm-view-details .fm-item > .fm-item-main {
+    padding-left: 0;
+}
+
+.fm-item-owner,
+.fm-item-group {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 符号链接目标：浅色小字，过长省略 */
+.fm-item-link-target {
+    margin-left: 6px;
+    color: var(--fm-muted);
+    font-size: .86em;
+    font-weight: 400;
+}
+
+.fm-item-link-target.is-broken {
+    color: var(--fm-danger);
 }
 
 .fm-detail-header {
@@ -1921,6 +2005,9 @@
             <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/view.svg')" aria-hidden="true"></span>
         </button>
         <div id="fm_address" class="fm-address"></div>
+        <button id="fm_upload" class="fm-tool-button fm-upload-button" type="button" title="<%:Upload files%>" aria-label="<%:Upload files%>">
+            <span class="fm-tool-image" style="--fm-icon:url('<%=resource%>/file/icons/upload.svg')" aria-hidden="true"></span>
+        </button>
     </div>
 
     <div class="fm-layout">
@@ -1986,10 +2073,6 @@
         <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/paste.svg')" aria-hidden="true"></span>
         <span><%:Paste%></span>
     </button>
-    <button id="fm_menu_upload" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/upload.svg')" aria-hidden="true"></span>
-        <span><%:Upload files%></span>
-    </button>
     <button id="fm_menu_rename" type="button">
         <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/rename.svg')" aria-hidden="true"></span>
         <span><%:Rename%></span>
@@ -2033,10 +2116,6 @@
     <button id="fm_menu_paste_here" type="button">
         <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/paste.svg')" aria-hidden="true"></span>
         <span><%:Paste%></span>
-    </button>
-    <button id="fm_menu_upload_here" type="button">
-        <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/upload.svg')" aria-hidden="true"></span>
-        <span><%:Upload files%></span>
     </button>
     <button id="fm_menu_terminal_here" type="button">
         <span class="fm-menu-image" style="--fm-icon:url('<%=resource%>/file/icons/terminal.svg')" aria-hidden="true"></span>
@@ -2430,6 +2509,9 @@
         type: '<%:Type%>',
         modified: '<%:Modified%>',
         permissions: '<%:Permissions%>',
+        owner: '<%:Owner%>',
+        group: '<%:Group%>',
+        link_broken: '<%:Broken link%>',
         system_disk: '<%:System Disk%>',
         up: '<%:Up%>',
         empty: '<%:This folder is empty%>',
@@ -2801,8 +2883,20 @@
         if (kind === 'drive') {
             return 'drive';
         }
+        /*
+         * 符号链接优先判定：链接到目录用 folder_link，链接到文件用 link，
+         * 断链用 link_broken。都指向「目标是什么」而不是「链接本身是什么」，
+         * 这样一眼能看出点进去是目录还是文件。
+         */
+        if (item.is_link) {
+            if (item.link_broken) {
+                return 'link_broken';
+            }
+            return item.type === 'directory' ? 'folder_link' : 'link';
+        }
         if (item.type === 'directory') {
-            return 'folder';
+            // 列表内统一用单色目录图标，避免彩色实心图标在暗色下突兀
+            return 'folder_dir';
         }
         if (item.preview === 'text' || item.preview === 'image' || item.preview === 'video' || item.preview === 'pdf') {
             return item.preview;
@@ -3786,6 +3880,17 @@
         var name = document.createElement('div');
         name.className = 'fm-item-name';
         name.textContent = item.name;
+        /*
+         * 符号链接在名字后补一个 " -> 目标" 的浅色标记，
+         * 断链给出 " -> 目标（失效）"。用独立 span 是为了让长目标可省略，
+         * 不把文件名撑变形。
+         */
+        if (item.is_link) {
+            var link_mark = document.createElement('span');
+            link_mark.className = 'fm-item-link-target' + (item.link_broken ? ' is-broken' : '');
+            link_mark.textContent = ' -> ' + (item.link_target || '?') + (item.link_broken ? ' (' + labels.link_broken + ')' : '');
+            name.appendChild(link_mark);
+        }
         var meta = document.createElement('div');
         meta.className = 'fm-item-meta';
         meta.textContent = item.meta || item.path;
@@ -3796,9 +3901,13 @@
         main.appendChild(icon_node);
         main.appendChild(copy);
         node.appendChild(main);
-        // 权限列紧跟在「大小」之后（2026-12-21 用户要求）
+        /*
+         * 详情视图列：名称 | 大小 | 权限 | 所有者 | 组 | 修改时间
+         * 「类型」列已按用户要求删除（图标本身已能区分目录/文件/链接）。
+         */
         [['display_size', 'fm-item-size'], ['display_mode', 'fm-item-mode'],
-         ['display_type', 'fm-item-type'], ['display_mtime', 'fm-item-mtime']].forEach(function(column) {
+         ['display_owner', 'fm-item-owner'], ['display_group', 'fm-item-group'],
+         ['display_mtime', 'fm-item-mtime']].forEach(function(column) {
             var value = document.createElement('div');
             value.className = 'fm-item-column ' + column[1];
             value.textContent = item[column[0]] || '-';
@@ -3878,11 +3987,6 @@
             set_button_state('fm_menu_cut', !item_list_can_modify(items), modify_reason || system_reason);
             document.getElementById('fm_menu_paste').style.display = item.type === 'directory' && has_clipboard() ? 'flex' : 'none';
             set_button_state('fm_menu_paste', !can_paste_to_path(item.path), system_reason);
-            set_button_state(
-                'fm_menu_upload',
-                is_multi || state.uploading || item.type !== 'directory' || !can_upload_to_path(item.path),
-                is_multi ? labels.multiple_items : item_write_reason
-            );
             var can_modify = state.current && state.current.kind === 'directory' && item_list_can_modify(items);
             set_button_state('fm_menu_rename', is_multi || !can_modify || !!current_write_reason, is_multi ? labels.multiple_items : (current_write_reason || system_reason));
             set_button_state(
@@ -4096,9 +4200,21 @@
     function create_detail_header() {
         var header = document.createElement('div');
         header.className = 'fm-detail-header';
-        [labels.name, labels.size, labels.permissions, labels.type, labels.modified].forEach(function(label) {
+        /*
+         * 与 create_item 的列一一对应：类型列已删，新增所有者与组。
+         * 每列带上与数据行相同的类名后缀，这样对齐方式（大小/权限右对齐）能一致套用。
+         */
+        [
+            [labels.name, 'name'],
+            [labels.size, 'size'],
+            [labels.permissions, 'mode'],
+            [labels.owner, 'owner'],
+            [labels.group, 'group'],
+            [labels.modified, 'mtime'],
+        ].forEach(function(col) {
             var column = document.createElement('div');
-            column.textContent = label;
+            column.className = 'fm-col-' + col[1];
+            column.textContent = col[0];
             header.appendChild(column);
         });
         return header;
@@ -4124,7 +4240,7 @@
         if (owner & 2) letters += 'w';
         if (owner & 1) letters += 'x';
         if (!letters) letters = '-';
-        return letters + '(' + raw + ')';
+        return letters + '[' + raw + ']';
     }
 
     function prepare_file_item(item) {
@@ -4132,6 +4248,10 @@
         var is_package = !is_directory && item.preview === 'package';
         var is_archive = !is_directory && is_archive_item(item);
         var package_label = is_package ? package_type_label(item.ext) : '';
+        /*
+         * 图标名不再在这里决定：符号链接、断链、目录链接都要区分，
+         * 统一交给 item_icon_name() 按 is_link / link_broken / type 判定。
+         */
         return {
             name: item.name,
             path: item.path,
@@ -4139,13 +4259,17 @@
             ext: item.ext || '',
             preview: item.preview || 'none',
             thumbnail_available: item.thumbnail_available === true,
-            icon_name: is_directory ? 'folder' : (is_package ? String(item.ext || '').toLowerCase() : (is_archive ? 'archive' : (item.preview && item.preview !== 'none' ? item.preview : 'file'))),
+            is_link: item.is_link === true,
+            link_target: item.link_target || '',
+            link_broken: item.link_broken === true,
             is_system: is_directory && is_system_folder(item.path),
             size: Number(item.size || 0),
             meta: is_directory ? labels.folder : (is_package ? package_label : format_size(item.size)),
             display_type: is_directory ? labels.folder : (is_package ? package_label : (item.ext ? item.ext.toUpperCase() + ' ' + labels.file : labels.file)),
             display_size: is_directory ? '-' : format_size(item.size),
             display_mode: format_permission_label(item.mode),
+            display_owner: item.owner || '-',
+            display_group: item.group || '-',
             display_mtime: format_time(item.mtime),
             mtime: item.mtime || 0,
             mode: item.mode || '---'
@@ -4301,9 +4425,9 @@
         main.appendChild(copy);
         node.appendChild(main);
 
-        // 详情视图需要补齐 4 列（大小/权限/类型/修改时间），避免与表头错位
+        // 详情视图需要补齐 5 列（大小/权限/所有者/组/修改时间），避免与表头错位
         if (state.view_mode === 'details') {
-            [['size', '-'], ['mode', '-'], ['type', labels.folder], ['mtime', '-']].forEach(function(col) {
+            [['size', '-'], ['mode', '-'], ['owner', '-'], ['group', '-'], ['mtime', '-']].forEach(function(col) {
                 var cell = document.createElement('div');
                 cell.className = 'fm-item-column fm-item-' + col[0];
                 cell.textContent = col[1];
@@ -5929,6 +6053,22 @@
             begin_upload(files, target.path, target.label);
         }
     });
+    /*
+     * 路径行右侧的上传按钮：上传到当前目录。
+     * 取代原来右键菜单里的「上传到此处」——那个入口要右键空白处才出现，
+     * 且菜单里还有「上传文件」（传到某个子目录），语义容易混淆。
+     */
+    document.getElementById('fm_upload').addEventListener('click', function() {
+        if (!state.current || state.current.kind !== 'directory') {
+            set_warning_status(labels.upload_busy);
+            return;
+        }
+        if (!can_upload_to_path(state.current.path)) {
+            set_write_block_status(get_write_block_reason(state.current.path) || labels.system_folder_blocked);
+            return;
+        }
+        trigger_upload(state.current.path, path_title(state.current.path));
+    });
     document.getElementById('fm_overwrite_cancel').addEventListener('click', close_modal);
     document.getElementById('fm_name_cancel').addEventListener('click', close_modal);
     document.getElementById('fm_delete_cancel').addEventListener('click', close_modal);
@@ -6016,13 +6156,6 @@
             run_paste(item.path);
         }
     });
-    document.getElementById('fm_menu_upload').addEventListener('click', function() {
-        var item = state.context_item;
-        hide_context_menus();
-        if (item && item.type === 'directory') {
-            trigger_upload(item.path, item.name);
-        }
-    });
     document.getElementById('fm_menu_rename').addEventListener('click', function() {
         var item = state.context_item;
         hide_context_menus();
@@ -6065,14 +6198,6 @@
         } else {
             hide_context_menus();
             set_warning_status(labels.clipboard_empty);
-        }
-    });
-    document.getElementById('fm_menu_upload_here').addEventListener('click', function() {
-        hide_context_menus();
-        if (state.current && state.current.kind === 'directory' && can_upload_to_path(state.current.path)) {
-            trigger_upload(state.current.path, path_title(state.current.path));
-        } else {
-            set_write_block_status(state.current ? get_write_block_reason(state.current.path) : labels.system_folder_blocked);
         }
     });
     document.getElementById('fm_menu_terminal_here').addEventListener('click', function() {
@@ -6148,12 +6273,13 @@
             !writable_page || !can_paste_to_path(current_path),
             system_reason
         );
-        set_button_state(
-            'fm_menu_upload_here',
-            !writable_page || state.uploading || !can_upload_to_path(current_path),
-            system_reason
-        );
         set_button_state('fm_menu_terminal_here', false, '');
+        // 路径行右侧的上传按钮：当前目录不可写或正在上传时置灰
+        set_button_state(
+            'fm_upload',
+            !writable_page || state.uploading || !can_upload_to_path(current_path),
+            system_reason || ''
+        );
         if (system_reason) {
             set_write_block_status(system_reason);
         }

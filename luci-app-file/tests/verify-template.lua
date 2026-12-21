@@ -245,6 +245,8 @@ if opts.no_settings then
     'id="fm_content"', 'id="fm_address"', 'id="fm_view"',
     "function render_directory(data)", "function create_parent_item(parent_path)",
     "fm-path-input", "function format_permission_label(mode)", "fm-item-mode",
+    'id="fm_upload"', "fm-item-owner", "fm-item-group", "labels.owner", "labels.group",
+    "function item_icon_name(item, kind)", "link_broken",
   }) do
     check(out:find(token, 1, true) ~= nil, "仍保留 " .. token)
   end
@@ -252,6 +254,7 @@ if opts.no_settings then
   for _, token in ipairs({
     'id="fm_back"', 'id="fm_forward"', 'id="fm_up"', 'id="fm_refresh"',
     "fm-crumb", "append_crumb", "fm-details", "fm_detail_", "render_details",
+    "fm_menu_upload", "fm-item-type",
   }) do
     check(out:find(token, 1, true) == nil, "已移除 " .. token)
   end

@@ -1257,6 +1257,50 @@ is_hidden_file_name = function(name)
     return type(name) == "string" and name:sub(1, 1) == "."
 end
 
+-- uid / gid 到名字的映射：读 /etc/passwd 与 /etc/group，只解析前三段。
+-- 每次 list 调用都要用，所以做成进程内缓存（同一个 uhttpd 请求进程内只读一次）；
+-- 读不到就回落到数字，不影响列表展示。
+local account_name_cache = {}
+
+local function load_id_name_map(file, index)
+    local key = file .. "#" .. tostring(index)
+    local cached = account_name_cache[key]
+    if cached then
+        return cached
+    end
+    local map = {}
+    local fp = io.open(file, "r")
+    if fp then
+        for line in fp:lines() do
+            local parts = {}
+            for field in line:gmatch("[^:]+") do
+                parts[#parts + 1] = field
+            end
+            if parts[1] and parts[index] then
+                local id = tonumber(parts[index])
+                if id and map[id] == nil then
+                    map[id] = parts[1]
+                end
+            end
+        end
+        fp:close()
+    end
+    account_name_cache[key] = map
+    return map
+end
+
+local function resolve_owner_name(uid)
+    if not uid then return "-" end
+    local map = load_id_name_map("/etc/passwd", 3)
+    return map[uid] or tostring(uid)
+end
+
+local function resolve_group_name(gid)
+    if not gid then return "-" end
+    local map = load_id_name_map("/etc/group", 3)
+    return map[gid] or tostring(gid)
+end
+
 local function list_directory(path, preferences)
     local nixio_fs = require "nixio.fs"
     preferences = preferences or read_preferences()
@@ -1279,9 +1323,29 @@ local function list_directory(path, preferences)
         if show_hidden_files == 1 or not is_hidden_file_name(name) then
             local item_path = normalize_path(join_path(path, name))
             local item_stat = item_path and nixio_fs.stat(item_path) or nil
+            -- stat 会跟随符号链接：断链时它返回 nil，若因此跳过该条目，
+            -- 断链在界面上就彻底消失（用户看不到、也无法删）。所以这里用 lstat 兜底。
+            local link_stat = item_path and nixio_fs.lstat(item_path) or nil
+            local is_link = link_stat and link_stat.type == "lnk" or false
+            if not item_stat and is_link then
+                -- 断链：用 lstat 的信息填充，type 按「未知」当文件处理
+                item_stat = link_stat
+            end
             if item_stat then
-                local item_type = item_stat.type == "dir" and "directory" or "file"
-                local preview = item_type == "file" and classify_preview(item_path, name) or "none"
+                local link_broken = is_link and nixio_fs.stat(item_path) == nil
+                local item_type
+                if link_broken then
+                    item_type = "file"          -- 目标不存在，无法判定是目录
+                else
+                    item_type = item_stat.type == "dir" and "directory" or "file"
+                end
+                local preview = (item_type == "file" and not link_broken)
+                    and classify_preview(item_path, name) or "none"
+                -- 符号链接：记下目标供前端显示「-> 目标」并区分图标（链接到目录/文件/断链）
+                local link_target = nil
+                if is_link then
+                    link_target = nixio_fs.readlink(item_path) or ""
+                end
                 local item = {
                     name = name,
                     path = item_path,
@@ -1290,8 +1354,19 @@ local function list_directory(path, preferences)
                     mtime = item_stat.mtime or 0,
                     ext = get_ext(name),
                     preview = preview,
-                    mode = tostring(item_stat.modedec or 0)
+                    mode = tostring(item_stat.modedec or 0),
+                    owner = resolve_owner_name(item_stat.uid),
+                    group = resolve_group_name(item_stat.gid),
+                    uid = item_stat.uid or 0,
+                    gid = item_stat.gid or 0,
+                    is_link = is_link,
+                    link_target = link_target,
+                    link_broken = link_broken
                 }
+                -- 目录在详情列表里显示 "-"，但仍要区分它是不是链接到目录
+                if is_link then
+                    item.link_is_dir = item_type == "directory"
+                end
                 table.insert(items, item)
             end
         end

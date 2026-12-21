@@ -870,3 +870,6 @@ msgstr "内存不足，无法生成缩略图"
 
 msgid "Thumbnail caches are stored under .cache/pictures in this directory."
 msgstr "缩略图缓存保存在该目录的 .cache/pictures 下。"
+
+msgid "Broken link"
+msgstr "已失效"
