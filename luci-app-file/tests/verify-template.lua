@@ -238,17 +238,21 @@ if opts.no_settings then
     check(out:find(token, 1, true) == nil, "已移除设置页的 " .. token)
   end
   -- 文件管理主功能必须仍在
-  -- 注意：fm_back/fm_forward 已在 2026-12-21 删除（工具栏只留刷新与查看），
-  -- 上一级改由目录列表顶部的「..」项承担，所以这里断言的是 fm_refresh + 路径输入框。
+  -- 注意：fm_back/fm_forward/fm_up 与 fm_refresh 均已在 2026-12-21 删除
+  -- （工具栏只留「查看」），上一级改由目录列表顶部的「..」项承担。
+  -- 底部详情栏（.fm-details）同时删除，权限改为详情视图里的一列。
   for _, token in ipairs({
-    'id="fm_content"', 'id="fm_address"', 'id="fm_refresh"', 'id="fm_view"',
+    'id="fm_content"', 'id="fm_address"', 'id="fm_view"',
     "function render_directory(data)", "function create_parent_item(parent_path)",
-    "fm-path-input",
+    "fm-path-input", "function format_permission_label(mode)", "fm-item-mode",
   }) do
     check(out:find(token, 1, true) ~= nil, "仍保留 " .. token)
   end
-  -- 已删除的工具栏按钮不得回归
-  for _, token in ipairs({ 'id="fm_back"', 'id="fm_forward"', 'id="fm_up"', "fm-crumb", "append_crumb" }) do
+  -- 已删除的工具栏按钮与底部详情栏不得回归
+  for _, token in ipairs({
+    'id="fm_back"', 'id="fm_forward"', 'id="fm_up"', 'id="fm_refresh"',
+    "fm-crumb", "append_crumb", "fm-details", "fm_detail_", "render_details",
+  }) do
     check(out:find(token, 1, true) == nil, "已移除 " .. token)
   end
 end
