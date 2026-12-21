@@ -2047,29 +2047,52 @@
 
 
 /* ===== 表头排序按钮（名称 / 大小） ===== */
+/*
+ * 不要背景、不要圆角、不要边框：表头是纯文字行，出现色块会很突兀。
+ * 悬停只改文字颜色（不用 background），按下也不显示底色。
+ */
 .fm-sort-button {
     display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 0 2px;
+    align-items: baseline;
+    gap: 3px;
+    padding: 0;
     margin: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: 0;
     background: transparent;
     color: inherit;
     font: inherit;
+    line-height: inherit;
     cursor: pointer;
     user-select: none;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: none;
+    outline-offset: 2px;
+}
+
+.fm-sort-button:hover,
+.fm-sort-button:focus,
+.fm-sort-button:active {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
 .fm-sort-button:hover {
     color: var(--fm-text);
-    background: var(--fm-hover);
 }
 
 .fm-sort-button.is-active {
     color: var(--fm-text);
     font-weight: 600;
+}
+
+/* 三角箭头单独缩小，别跟着表头 12px 文字一起放大 */
+.fm-sort-arrow {
+    font-size: 8px;
+    line-height: 1;
+    opacity: .75;
 }
 
 /* 大小列的表头按钮右对齐，与数据列一致 */

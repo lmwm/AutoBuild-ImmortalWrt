@@ -357,13 +357,26 @@ return view.extend({
 		});
 		var nodes = [];
 
+		/*
+		 * 表头排序按钮：文字 + 小三角。
+		 * 刻意不加 title 属性——浏览器会弹原生提示框（截图里那个黑边「排序」框），
+		 * 与页面样式不搭；箭头也单独用 span 控制字号，避免跟着文字一起放大。
+		 */
 		function sort_header(label, key) {
 			var active = state.sort_key === key;
-			var arrow = active ? (state.sort_dir > 0 ? ' ▲' : ' ▼') : '';
+			var children = [ label ];
+
+			if (active) {
+				children.push(E('span', {
+					'class': 'fm-sort-arrow',
+					'aria-hidden': 'true'
+				}, state.sort_dir > 0 ? '▲' : '▼'));
+			}
+
 			return E('button', {
 				'type': 'button',
 				'class': 'fm-sort-button' + (active ? ' is-active' : ''),
-				'title': _('Sort'),
+				'aria-label': label,
 				'click': function () {
 					if (state.sort_key === key)
 						state.sort_dir = -state.sort_dir;
@@ -373,7 +386,7 @@ return view.extend({
 					}
 					self.render_content();
 				}
-			}, label + arrow);
+			}, children);
 		}
 
 		nodes.push(E('div', { 'class': 'fm-detail-header' }, [
