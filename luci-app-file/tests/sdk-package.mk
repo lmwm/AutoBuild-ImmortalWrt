@@ -18,7 +18,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -30,13 +30,13 @@ define Package/$(PKG_NAME)
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=LuCI app for File (Argon skin, simplified UI, zh-cn bundled)
+  TITLE:=LuCI app for File Management (Argon skin, simplified UI, zh-cn bundled)
   DEPENDS:=+luci-compat +luci-lua-runtime
   PKGARCH:=all
 endef
 
 define Package/$(PKG_NAME)/description
-  File file manager for LuCI: simplified directory-only UI (sidebar and quick access removed), Argon skin, bundled zh-cn catalog.
+  File Management file manager for LuCI: simplified directory-only UI (sidebar and quick access removed), Argon skin, bundled zh-cn catalog.
 endef
 
 define Build/Prepare

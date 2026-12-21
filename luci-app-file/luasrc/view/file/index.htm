@@ -1976,7 +1976,7 @@
 <!-- ARGON_SKIN -->
 <link rel="stylesheet" href="<%=resource%>/file/argon-skin.css">
 
-<h2 name="content" class="fm-page-heading"><%:File%></h2>
+<h2 name="content" class="fm-page-heading"><%:File management%></h2>
 
 <div class="file-manager">
     <div class="fm-toolbar">
@@ -3916,18 +3916,41 @@
             value.textContent = item[column[0]] || '-';
             node.appendChild(value);
         });
+        /*
+         * 桌面端：单击只选中，双击才打开（与 Windows 资源管理器一致）。
+         * 触屏端没有双击手势，保留单击直接打开，否则手机上无法进入目录。
+         * 这里不用 state.suppress_next_click 抑制——那个标志的语义是「刚框选完/长按过，
+         * 忽略紧随其后的这次点击」，与「是否打开」无关。
+         */
         node.addEventListener('click', function(event) {
+            if (state.suppress_next_click) {
+                state.suppress_next_click = false;
+                return;
+            }
             if (event.ctrlKey || event.metaKey || event.shiftKey) {
                 handle_item_click(event, item, node);
                 return;
             }
-            if (!state.suppress_next_click) {
-                open_item(item);
+            if ('ontouchstart' in window) {
+                // 触屏：单击直接打开
                 set_selected(item, node);
+                open_item(item);
+                return;
             }
-            state.suppress_next_click = false;
+            // 桌面：单击仅选中
+            set_selected(item, node);
         });
-        node.addEventListener('dblclick', function() { open_item(item); });
+        if (!('ontouchstart' in window)) {
+            node.addEventListener('dblclick', function(event) {
+                if (state.suppress_next_click) {
+                    state.suppress_next_click = false;
+                    return;
+                }
+                event.preventDefault();
+                set_selected(item, node);
+                open_item(item);
+            });
+        }
         if (kind === 'file' && item.type !== 'directory') {
             bind_item_hover(node, item);
         }

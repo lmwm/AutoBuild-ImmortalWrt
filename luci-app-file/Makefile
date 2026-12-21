@@ -7,13 +7,13 @@ include $(TOPDIR)/rules.mk
 #   make package/luci-app-file/compile V=s
 # 只用 SDK（不带 feeds/luci.mk）时改用 tests/sdk-package.mk。
 
-LUCI_TITLE:=LuCI app for File (simplified UI, zh-cn bundled)
+LUCI_TITLE:=LuCI app for File Management (simplified UI, zh-cn bundled)
 LUCI_PKGARCH:=all
 LUCI_DEPENDS:=+luci-compat
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 PKG_LICENSE:=MIT
 
 include $(TOPDIR)/feeds/luci/luci.mk

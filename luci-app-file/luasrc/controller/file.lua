@@ -164,7 +164,8 @@ function index()
         entry({"admin", "fwx_file"}, template("file/index"), _("File management"), 16).dependent = true
     else
         entry({"admin", "file"}, alias("admin", "system", "file"), nil).leaf = true
-        entry({"admin", "system", "file"}, template("file/index"), _("File"), 90).dependent = true
+        -- 菜单显示「文件管理」（2026-12-21 用户要求；原为「文件」）
+        entry({"admin", "system", "file"}, template("file/index"), _("File management"), 90).dependent = true
     end
     entry({"admin", "local_fs", "navigation"}, call("api_navigation"), nil).leaf = true
     entry({"admin", "local_fs", "terminal_info"}, call("api_terminal_info"), nil).leaf = true
