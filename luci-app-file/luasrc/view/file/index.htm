@@ -193,30 +193,6 @@
     overflow: auto;
 }
 
-.fm-page-title {
-    margin: 0 0 22px;
-    color: var(--fm-text);
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.25;
-}
-
-.fm-page-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    margin: 0 0 22px;
-}
-
-.fm-page-header .fm-page-title {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .fm-directory-actions {
     display: flex;
     align-items: center;
@@ -1894,12 +1870,6 @@
 
     .fm-content {
         padding: 18px 12px 24px;
-    }
-
-    .fm-page-header {
-        align-items: flex-start;
-        flex-wrap: wrap;
-        gap: 10px;
     }
 
     .fm-status {
@@ -4353,9 +4323,10 @@
 
         var frame = document.createElement('span');
         frame.className = 'fm-item-icon fm-item-parent-icon';
+        // 图标用文件夹（2026-12-21 用户要求），不再用向上箭头
         var image = document.createElement('img');
         image.className = 'fm-item-icon';
-        image.src = icon_url('up');
+        image.src = icon_url('folder');
         image.alt = '';
         image.draggable = false;
         frame.appendChild(image);
@@ -4418,15 +4389,9 @@
         var content = document.getElementById('fm_content');
         hide_item_hover_card();
         clear_node(content);
-        var header = document.createElement('div');
-        header.className = 'fm-page-header';
-        var title = document.createElement('h1');
-        title.className = 'fm-page-title';
-        title.textContent = path_title(data.path);
-        header.appendChild(title);
+        // 不再渲染目录名大标题：顶部地址栏已经显示完整真实路径（2026-12-21）
         var items = sorted_directory_items((data.items || []).map(prepare_file_item), data.path);
         var image_count = items.filter(function(item) { return item.preview === 'image'; }).length;
-        content.appendChild(header);
         var parent_path = data.path && data.path !== '/' ? (data.parent || parent_directory(data.path)) : null;
         if (state.view_mode === 'details') {
             content.appendChild(create_detail_header());

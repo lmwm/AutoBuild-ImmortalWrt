@@ -13,7 +13,7 @@ LUCI_DEPENDS:=+luci-compat
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 PKG_LICENSE:=MIT
 
 include $(TOPDIR)/feeds/luci/luci.mk
