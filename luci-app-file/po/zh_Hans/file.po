@@ -876,3 +876,15 @@ msgstr "已失效"
 
 msgid "File owner"
 msgstr "所有者"
+
+msgid "Virtual"
+msgstr "虚拟"
+
+msgid "Memory"
+msgstr "内存"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Sort"
+msgstr "点击排序"

@@ -12,7 +12,7 @@
 // ubus 对象名：filemgmt（避开 rpcd 内置的 file 对象，那个只有 read/write/stat/remove）
 
 import { readfile, writefile, lsdir, stat, lstat, readlink, unlink, rmdir,
-         mkdir, rename, open, chmod, access, symlink, popen, glob } from 'fs';
+         mkdir, rename, open, chmod, access, symlink, popen, glob, realpath } from 'fs';
 
 /* 只锁虚拟文件系统：它们不是磁盘上的真实文件，写入会直接触发内核错误甚至死机 */
 const VIRTUAL_ROOTS = [ '/proc', '/sys', '/dev' ];
@@ -90,6 +90,151 @@ function is_virtual_path(path) {
 function is_hidden_name(name) {
 	return type(name) == 'string' && substr(name, 0, 1) == '.';
 }
+
+/*
+ * 虚拟 / 内存文件的识别
+ *
+ * 用户要求：对「有些虚拟的文件和文件夹」标明，包括内存映射的文件。
+ *
+ * 分两类（与界面上的徽标一一对应）：
+ *   1. 内核虚拟文件系统（/proc、/sys、/dev 及其子挂载）：内容由内核在读取时实时生成，
+ *      不对应磁盘上的块。对应徽标「虚拟」。这些目录本身也是只读的（VIRTUAL_ROOTS）。
+ *      /dev 下还包含 char/block 设备节点（如 /dev/null），同样是虚拟设备。
+ *   2. 内存文件系统（tmpfs / ramfs 挂载点）：数据只存在 RAM 里，重启即失。
+ *      OpenWrt 上典型的是 /tmp 与 /run（/run 往往是指向 /tmp/run 的链接）。
+ *      对应徽标「内存」。
+ *
+ * 判定方式：读 /proc/mounts，取每行的挂载点与 fstype。对每个条目看它自己
+ * 或它的祖先挂载点属于哪类——这样 /tmp/foo、/proc/1234 里的条目也能标对。
+ */
+const MEMORY_FS_TYPES = {
+	tmpfs: 1,
+	ramfs: 1,
+	devtmpfs: 1
+};
+
+const VIRTUAL_FS_TYPES = {
+	proc: 1,
+	sysfs: 1,
+	devpts: 1,
+	debugfs: 1,
+	tracefs: 1,
+	securityfs: 1,
+	bpf: 1,
+	pstore: 1,
+	cgroup: 1,
+	cgroup2: 1,
+	configfs: 1,
+	fusectl: 1,
+	efivarfs: 1,
+	hugetlbfs: 1,
+	mqueue: 1,
+	autofs: 1,
+	rpc_pipefs: 1,
+	nsfs: 1,
+	fuse: 0
+};
+
+let mount_table_cache = null;
+
+/* 解析 /proc/mounts 为 [{ mount, fstype }]，按挂载点长度降序（最深优先） */
+function read_mount_table() {
+	if (mount_table_cache != null)
+		return mount_table_cache;
+
+	let table = [];
+	let raw = '';
+
+	try {
+		raw = readfile('/proc/mounts') ?? '';
+	}
+	catch (e) {
+		raw = '';
+	}
+
+	for (let line in split(raw, '\n')) {
+		if (line == '')
+			continue;
+
+		let cols = split(trim(line), /\s+/);
+		if (length(cols) < 3)
+			continue;
+
+		let mount = cols[1];
+		let fstype = cols[2];
+
+		/* /proc/mounts 里空格被转义成 \040，这里还原 */
+		mount = replace(mount, /\\040/g, ' ');
+		push(table, { mount: normalize_path(mount), fstype: fstype });
+	}
+
+	table = sort(table, function(a, b) {
+		if (length(a.mount) != length(b.mount))
+			return length(a.mount) > length(b.mount) ? -1 : 1;
+		return 0;
+	});
+
+	mount_table_cache = table;
+	return table;
+}
+
+/*
+ * 返回 { virtual: bool, memory: bool, fstype: string }
+ * virtual = 内核虚拟文件系统（/proc /sys /dev 等）里的内容或设备节点
+ * memory  = 存在内存里的文件系统（tmpfs/ramfs）上的内容
+ */
+function classify_virtual(path) {
+	let result = { virtual: false, memory: false, fstype: '' };
+	let p = normalize_path(path);
+	if (!p)
+		return result;
+
+	/*
+	 * 软链接要先解开再看它落在哪个文件系统上：
+	 * /run 与 /var 都是指向 /tmp/... 的性能链接，直接看 /run 会看不到它的 tmpfs 底子。
+	 */
+	let resolved = p;
+	try {
+		let rp = realpath(p);
+		if (type(rp) == 'string' && rp != '')
+			resolved = normalize_path(rp);
+	}
+	catch (e) {
+		resolved = p;
+	}
+
+	let is_kernel_virtual = is_virtual_path(p) || is_virtual_path(resolved);
+	if (is_kernel_virtual)
+		result.virtual = true;
+
+	/* 找最深的、是 resolved 祖先（或自身）的挂载点 */
+	for (let m in read_mount_table()) {
+		if (!is_child_path(resolved, m.mount))
+			continue;
+
+		if (m.fstype in VIRTUAL_FS_TYPES) {
+			result.virtual = true;
+			result.fstype = m.fstype;
+		}
+		else if (m.fstype in MEMORY_FS_TYPES) {
+			/* 内存文件系统标记；/dev 本身是 tmpfs，但它属于虚拟设备，下面统一以虚拟优先 */
+			result.memory = true;
+			result.fstype = m.fstype;
+		}
+		break;
+	}
+
+	/*
+	 * /dev 在 OpenWrt 上是 tmpfs（没有 devtmpfs），按挂载类型会同时命中内存类。
+	 * 用户要区分的是「内核虚拟设备」与「普通内存文件」，所以虚拟优先：
+	 * 标了虚拟就不再标内存。
+	 */
+	if (result.virtual)
+		result.memory = false;
+
+	return result;
+}
+
 
 function parent_path(path) {
 	let p = normalize_path(path);
@@ -277,6 +422,23 @@ function describe_entry(dir, name) {
 		}
 	}
 
+	/*
+	 * 设备节点等特殊文件：stat 的 type 不只是 file/directory/link，
+	 * 还有 char（字符设备）、block（块设备）、fifo、socket。它们不是普通文件，
+	 * 界面上要标出来，且不能当文本打开（读 /dev/null 会直接阻塞）。
+	 */
+	let special = '';
+	if (st.type == 'char')
+		special = 'char';
+	else if (st.type == 'block')
+		special = 'block';
+	else if (st.type == 'fifo')
+		special = 'fifo';
+	else if (st.type == 'socket')
+		special = 'socket';
+
+	let virt = classify_virtual(full);
+
 	let entry = {
 		name,
 		path: full,
@@ -291,10 +453,14 @@ function describe_entry(dir, name) {
 		gid: st.gid ?? 0,
 		is_link,
 		link_target,
-		link_broken
+		link_broken,
+		special,
+		virtual: virt.virtual,
+		memory: virt.memory,
+		fstype: virt.fstype
 	};
 
-	entry.preview = classify_preview(entry);
+	entry.preview = (special != '' || virt.virtual) && !is_link ? 'none' : classify_preview(entry);
 	return entry;
 }
 

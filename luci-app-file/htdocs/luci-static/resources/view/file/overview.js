@@ -235,6 +235,37 @@ function format_time(ts) {
 		' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
+
+/*
+ * 排序：文件夹始终排在文件前面，然后按所选字段比较。
+ *   by name：不分大小写的字典序；中文按 Unicode 码位，足够用。
+ *   by size：数值比较（目录没有大小，统一按 0 参与，同类内相对顺序不影响）。
+ * 同值时再按名字升序，保证顺序稳定。
+ */
+function compare_items(a, b, key, dir) {
+	var a_dir = a.type === 'directory';
+	var b_dir = b.type === 'directory';
+
+	if (a_dir !== b_dir)
+		return a_dir ? -1 : 1;
+
+	var cmp = 0;
+
+	if (key === 'size') {
+		var av = a_dir ? 0 : Number(a.size || 0);
+		var bv = b_dir ? 0 : Number(b.size || 0);
+		cmp = av - bv;
+	}
+
+	if (cmp === 0) {
+		var an = String(a.name || '').toLowerCase();
+		var bn = String(b.name || '').toLowerCase();
+		cmp = an < bn ? -1 : (an > bn ? 1 : 0);
+	}
+
+	return cmp * dir;
+}
+
 /* ---------------- 视图 ---------------- */
 
 return view.extend({
@@ -243,24 +274,19 @@ return view.extend({
 		items: [],
 		parent: '/',
 		selected: {},
-		view_mode: 'details',
+		sort_key: 'name',
+		sort_dir: 1,
 		busy: false
 	},
 
+	/*
+	 * 视图固定为详细列表（用户要求：删掉视图切换下拉，始终显示详细信息）。
+	 * 偏好接口仍保留，但只用来取上传/权限相关的配置，不再决定视图模式。
+	 */
 	load: function () {
 		var self = this;
 
-		return L.resolveDefault(callPreferences(), {}).then(function (prefs) {
-			try {
-				var modes = [ 'large', 'medium', 'small', 'list', 'details', 'tile' ];
-				var vm = (prefs && prefs.data && prefs.data.view_mode != null)
-					? Number(prefs.data.view_mode) : 4;
-				self.__state.view_mode = modes[vm] || 'details';
-			}
-			catch (e) {
-				self.__state.view_mode = 'details';
-			}
-
+		return L.resolveDefault(callPreferences(), {}).then(function () {
 			return self.refresh('/');
 		}).catch(function (e) {
 			/* 任何一步失败都要把错误抛到界面上，否则页面永远停在「正在载入视图」 */
@@ -291,7 +317,6 @@ return view.extend({
 				return item;
 			});
 			self.__state.selected = {};
-			self.__state.view_mode = self.__state.view_mode || 'details';
 
 			/* 路径框只在首次渲染时创建；切目录后要同步刷新它的值与宽度 */
 			var path_input = document.getElementById('fm_path_input');
@@ -319,37 +344,59 @@ return view.extend({
 		});
 	},
 
+	/*
+	 * 始终按详细列表渲染（用户要求：删掉视图切换下拉，固定详细信息）。
+	 * 排序：文件夹永远在文件前面；然后按 sort_key（name / size）与 sort_dir 排。
+	 * 表头「名称」「大小」可点击切换排序方向。
+	 */
 	render_list: function () {
 		var self = this;
 		var state = this.__state;
-		var items = state.items;
-		var is_details = state.view_mode === 'details';
+		var items = state.items.slice().sort(function (x, y) {
+			return compare_items(x, y, state.sort_key, state.sort_dir);
+		});
 		var nodes = [];
 
-		/* 表头（仅详情视图） */
-		if (is_details) {
-			nodes.push(E('div', { 'class': 'fm-detail-header' }, [
-				E('div', { 'class': 'fm-col-name' }, _('Name')),
-				E('div', { 'class': 'fm-col-size' }, _('Size')),
-				E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
-				E('div', { 'class': 'fm-col-owner' }, _('File owner')),
-				E('div', { 'class': 'fm-col-group' }, _('Group')),
-				E('div', { 'class': 'fm-col-mtime' }, _('Modified'))
-			]));
+		function sort_header(label, key) {
+			var active = state.sort_key === key;
+			var arrow = active ? (state.sort_dir > 0 ? ' ▲' : ' ▼') : '';
+			return E('button', {
+				'type': 'button',
+				'class': 'fm-sort-button' + (active ? ' is-active' : ''),
+				'title': _('Sort'),
+				'click': function () {
+					if (state.sort_key === key)
+						state.sort_dir = -state.sort_dir;
+					else {
+						state.sort_key = key;
+						state.sort_dir = 1;
+					}
+					self.render_content();
+				}
+			}, label + arrow);
 		}
 
-		var grid = E('div', { 'class': 'fm-grid fm-view-' + state.view_mode });
+		nodes.push(E('div', { 'class': 'fm-detail-header' }, [
+			E('div', { 'class': 'fm-col-name' }, sort_header(_('Name'), 'name')),
+			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
+			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
+			E('div', { 'class': 'fm-col-owner' }, _('File owner')),
+			E('div', { 'class': 'fm-col-group' }, _('Group')),
+			E('div', { 'class': 'fm-col-mtime' }, _('Modified'))
+		]));
+
+		var grid = E('div', { 'class': 'fm-grid fm-view-details' });
 
 		/* 上级目录项，根目录不生成 */
 		if (state.path !== '/') {
-			grid.appendChild(this.render_parent_item(is_details));
+			grid.appendChild(this.render_parent_item(true));
 		}
 
 		if (!items.length && state.path === '/')
 			grid.appendChild(E('div', { 'class': 'fm-empty' }, _('Nothing here yet.')));
 
 		items.forEach(function (item) {
-			grid.appendChild(self.render_item(item, is_details));
+			grid.appendChild(self.render_item(item, true));
 		});
 
 		nodes.push(grid);
@@ -370,8 +417,7 @@ return view.extend({
 					'alt': ''
 				}),
 				E('div', { 'class': 'fm-item-copy' }, [
-					E('div', { 'class': 'fm-item-name' }, '..'),
-					E('div', { 'class': 'fm-item-meta' }, _('Up'))
+					E('div', { 'class': 'fm-item-name' }, '..')
 				])
 			])
 		]);
@@ -409,18 +455,40 @@ return view.extend({
 	render_item: function (item, is_details) {
 		var self = this;
 
-		var name_cell = E('div', { 'class': 'fm-item-name' }, item.name);
+		var name_text = E('span', { 'class': 'fm-item-name-text' }, item.name);
 
 		if (item.is_link) {
-			name_cell.appendChild(E('span', {
+			name_text.appendChild(E('span', {
 				'class': 'fm-item-link-target' + (item.link_broken ? ' is-broken' : '')
 			}, ' -> ' + (item.link_target || '?') + (item.link_broken ? ' (' + _('Broken link') + ')' : '')));
 		}
 
+		var name_cell = E('div', { 'class': 'fm-item-name' }, name_text);
+
+		/*
+		 * 名称后面的徽标（用户要求：标明虚拟文件与内存映射的文件）：
+		 *   虚拟 —— 内核虚拟文件系统里的内容（/proc /sys /dev）
+		 *   内存 —— tmpfs/ramfs 上的内容（/tmp /run /var 等，掉电即失）
+		 *   设备 —— 字符/块设备节点、FIFO、socket（不是普通文件）
+		 * 徽标只是提示，不改条目本身的 type / 打开逻辑。
+		 */
+		/*
+		 * 徽标互斥、只显示一个：设备节点（char/block/fifo）标「设备」更有信息量；
+		 * 其余虚拟文件系统里的标「虚拟」；tmpfs 上的标「内存」。
+		 */
+		if (item.special)
+			name_cell.appendChild(E('span', { 'class': 'fm-badge fm-badge-special', 'title': item.special }, _('Device')));
+		else if (item.virtual)
+			name_cell.appendChild(E('span', { 'class': 'fm-badge fm-badge-virtual', 'title': item.fstype || 'virtual' }, _('Virtual')));
+		else if (item.memory)
+			name_cell.appendChild(E('span', { 'class': 'fm-badge fm-badge-memory', 'title': item.fstype || 'tmpfs' }, _('Memory')));
+
 		var node = E('div', {
 			'class': 'fm-item',
 			'tabindex': '0',
-			'data-path': item.path
+			'data-path': item.path,
+			'data-virtual': (item.virtual || item.special) ? '1' : '0',
+			'data-memory': item.memory ? '1' : '0'
 		}, [
 			E('div', { 'class': 'fm-item-main' }, [
 				E('img', {
@@ -429,9 +497,7 @@ return view.extend({
 					'alt': ''
 				}),
 				E('div', { 'class': 'fm-item-copy' }, [
-					name_cell,
-					E('div', { 'class': 'fm-item-meta' },
-						item.type === 'directory' ? _('Folder') : format_size(item.size))
+					name_cell
 				])
 			])
 		]);
@@ -451,6 +517,16 @@ return view.extend({
 		function open() {
 			if (item.type === 'directory') {
 				self.refresh(item.path);
+				return;
+			}
+
+			/*
+			 * 设备节点/FIFO 不能当普通文件读（读 /dev/null 会立刻 EOF，
+			 * 读 /dev/console 或 FIFO 会阻塞）。只弹属性说明。
+			 */
+			if (item.special) {
+				ui.addNotification(null, E('p', {},
+					_('Device') + ' — ' + item.path + ' (' + item.special + ')'), 'info');
 				return;
 			}
 
@@ -1052,22 +1128,6 @@ return view.extend({
 		path_input.addEventListener('focus', function () { this.select(); });
 		path_input.addEventListener('click', function () { this.select(); });
 
-		var view_select = E('select', {
-			'class': 'cbi-input-select',
-			'change': function () {
-				state.view_mode = this.value;
-				self.render_content();
-			}
-		}, [
-			[ 'details', _('Details') ],
-			[ 'medium', _('Medium icons') ],
-			[ 'large', _('Large icons') ],
-			[ 'list', _('List') ],
-			[ 'tile', _('Tiles') ]
-		].map(function (opt) {
-			return E('option', { 'value': opt[0], 'selected': opt[0] === state.view_mode ? '' : null }, opt[1]);
-		}));
-
 		var file_input = E('input', {
 			'id': 'fm_upload_file',
 			'type': 'file',
@@ -1079,7 +1139,6 @@ return view.extend({
 			E('h2', { 'name': 'content' }, _('File management')),
 
 			E('div', { 'class': 'fm-toolbar' }, [
-				view_select,
 				E('div', { 'class': 'fm-address' }, path_input),
 				E('button', {
 					'class': 'cbi-button cbi-button-action',

@@ -495,6 +495,12 @@
         minmax(70px, .6fr)   /* 组 */
         minmax(120px, 1fr);  /* 修改时间 */
     align-items: center;
+    /*
+     * gap 必须一致，否则表头列与数据列位置错开（表头原先没设 gap 用了 0，
+     * 数据行是 10px，每列累计偏移十几像素）。
+     */
+    gap: 10px;
+    box-sizing: border-box;
 }
 
 .fm-item-size,
@@ -511,17 +517,21 @@
 }
 
 /*
- * 表头与数据行的各列都留一点左右内边距，否则「权限」右对齐与
- * 「所有者」左对齐两段文字会贴在一起（曾出现「权限所有者」连成一片）。
+ * 表头与数据行的各列使用同一套左右内边距（含首列），这样文字左沿能对齐：
+ *   - 表头与数据行都在 .fm-content 里，左侧留白相同
+ *   - 名称列（首列）之前不再额外加 padding，保持与图标同一左沿
+ * 也确保右对齐的「大小」「权限」两列不会与相邻列文字相撞。
  */
 .fm-detail-header > div,
 .fm-view-details .fm-item > .fm-item-column {
     padding: 0 8px;
+    box-sizing: border-box;
 }
 
 .fm-detail-header > div:first-child,
 .fm-view-details .fm-item > .fm-item-main {
     padding-left: 0;
+    padding-right: 8px;
 }
 
 .fm-item-owner,
@@ -544,10 +554,11 @@
 }
 
 .fm-detail-header {
-    padding: 7px 10px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--fm-border);
     color: var(--fm-muted);
     font-size: 12px;
+    box-sizing: border-box;
 }
 
 .fm-view-details {
@@ -558,9 +569,10 @@
     display: grid;
     min-height: 38px;
     gap: 10px;
-    padding: 5px 10px;
+    padding: 5px 0;
     border-bottom: 1px solid var(--fm-border);
     border-radius: 0;
+    box-sizing: border-box;
 }
 
 .fm-view-details .fm-item-main {
@@ -2031,4 +2043,84 @@
 	border-radius: 6px;
 	padding: 8px;
 	white-space: pre;
+}
+
+
+/* ===== 表头排序按钮（名称 / 大小） ===== */
+.fm-sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 2px;
+    margin: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    user-select: none;
+}
+
+.fm-sort-button:hover {
+    color: var(--fm-text);
+    background: var(--fm-hover);
+}
+
+.fm-sort-button.is-active {
+    color: var(--fm-text);
+    font-weight: 600;
+}
+
+/* 大小列的表头按钮右对齐，与数据列一致 */
+.fm-col-size .fm-sort-button {
+    justify-content: flex-end;
+    width: 100%;
+}
+
+/* ===== 虚拟 / 内存 / 设备徽标（名称后） ===== */
+.fm-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 16px;
+    vertical-align: 1px;
+    white-space: nowrap;
+}
+
+.fm-badge-virtual {
+    color: var(--fm-accent-text, #3446ab);
+    background: var(--fm-accent-soft, rgba(89, 108, 217, .14));
+}
+
+.fm-badge-memory {
+    color: var(--fm-warning, #c2410c);
+    background: rgba(251, 99, 64, .15);
+}
+
+.fm-badge-special {
+    color: var(--fm-danger, #b42318);
+    background: rgba(180, 35, 24, .12);
+}
+
+/* 徽标所在的名称为 flex 布局，徽标不参与文本省略 */
+.fm-item-name {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.fm-item-name > .fm-item-link-target {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* 名称文本（可省略）与徽标（不省略）同处一行 */
+.fm-item-name-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
