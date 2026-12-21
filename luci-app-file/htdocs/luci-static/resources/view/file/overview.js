@@ -189,23 +189,28 @@ function base_of(path) {
 }
 
 /*
- * 权限显示：rwx[755]。
- * 字母按 owner 位实际生成，不写死 rw，否则 444 只读文件会被误读成可写。
+ * 权限显示：固定三位字母 + 方括号八进制，如 rwx[755]、r-x[555]、rw-[644]。
+ *
+ * 关键点：三个位置（r / w / x）都必须占位，没有该权限就用 '-' 补齐。
+ * 早先只输出「实际有的字母」，于是 555 显示成 rx[555]（2 个字）、755 显示成
+ * rwx[755]（3 个字），右对齐后左沿差一个字符宽，看起来就是没对齐。
+ * 现在位数固定，配合等宽字体（tabular-nums）即可整列严格对齐。
+ *
+ * mode 非法时返回 '-'（也用于「没有权限信息」的占位）。
  */
 function format_mode(mode) {
 	var raw = String(mode == null ? '' : mode).trim();
 
 	if (!/^[0-7]{3,4}$/.test(raw))
-		return raw || '-';
+		return '-';
 
 	var digits = raw.length === 4 ? raw.substring(1) : raw;
 	var owner = parseInt(digits.charAt(0), 8);
 	var letters = '';
 
-	if (owner & 4) letters += 'r';
-	if (owner & 2) letters += 'w';
-	if (owner & 1) letters += 'x';
-	if (!letters) letters = '-';
+	letters += (owner & 4) ? 'r' : '-';
+	letters += (owner & 2) ? 'w' : '-';
+	letters += (owner & 1) ? 'x' : '-';
 
 	return letters + '[' + raw + ']';
 }
@@ -312,8 +317,12 @@ return view.extend({
 				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
 				item.display_mode = format_mode(item.mode);
 				item.display_mtime = format_time(item.mtime);
-				item.display_owner = item.owner || '-';
-				item.display_group = item.group || '-';
+				/*
+				 * 所有者与组合成一列（用户要求），用 / 分隔：root/root、nobody/nogroup。
+				 * 任一侧缺失用 '-' 占位，保证列内容宽度稳定。
+				 */
+				item.display_owner_group =
+					(item.owner || '-') + '/' + (item.group || '-');
 				return item;
 			});
 			self.__state.selected = {};
@@ -393,8 +402,7 @@ return view.extend({
 			E('div', { 'class': 'fm-col-name' }, sort_header(_('Name'), 'name')),
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
-			E('div', { 'class': 'fm-col-owner' }, _('File owner')),
-			E('div', { 'class': 'fm-col-group' }, _('Group')),
+			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
 			E('div', { 'class': 'fm-col-mtime' }, _('Modified'))
 		]));
 
@@ -519,8 +527,7 @@ return view.extend({
 			[
 				[ item.display_size, 'fm-item-size' ],
 				[ item.display_mode, 'fm-item-mode' ],
-				[ item.display_owner, 'fm-item-owner' ],
-				[ item.display_group, 'fm-item-group' ],
+				[ item.display_owner_group, 'fm-item-owner' ],
 				[ item.display_mtime, 'fm-item-mtime' ]
 			].forEach(function (col) {
 				node.appendChild(E('div', { 'class': 'fm-item-column ' + col[1] }, col[0]));

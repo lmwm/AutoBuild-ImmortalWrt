@@ -271,8 +271,13 @@
     animation: fm-item-enter 180ms ease both;
 }
 
+/*
+ * 悬停：只给一层很淡的底色，不要边框。
+ * 原来 hover 加 border-color + background，选中时再把边框染成强调色，
+ * 于是同一行既有底纹又有四周蓝框，看起来像被框住，很粗糙。
+ */
 .fm-item:hover {
-    border-color: var(--fm-border);
+    border-color: transparent;
     background: var(--fm-hover);
 }
 
@@ -310,9 +315,25 @@
     overflow-wrap: anywhere;
 }
 
+/*
+ * 选中态：左侧一条强调色竖条 + 淡底，不用四周描边。
+ * 用 inset box-shadow 画竖条而不是 border-left，避免改变盒模型宽度导致列位移。
+ */
 .fm-item.selected {
-    border-color: var(--fm-accent);
+    border-color: transparent;
     background: var(--fm-selected);
+    box-shadow: inset 3px 0 0 var(--fm-accent);
+}
+
+.fm-item.selected:hover {
+    background: var(--fm-selected);
+    box-shadow: inset 3px 0 0 var(--fm-accent);
+}
+
+/* 键盘聚焦时给一个柔和的外圈提示（不影响布局） */
+.fm-item:focus-visible {
+    outline: 2px solid var(--fm-accent-soft, rgba(89, 108, 217, .35));
+    outline-offset: -2px;
 }
 
 .fm-content.selecting {
@@ -487,13 +508,16 @@
  */
 .fm-detail-header,
 .fm-view-details .fm-item {
+    /*
+     * 名称 | 大小 | 权限 | 所有者/组 | 修改时间
+     * 所有者与组已合并成一列（用 / 分隔），所以是 5 列。
+     */
     grid-template-columns:
-        minmax(160px, 2fr)   /* 名称 */
-        minmax(72px, .6fr)   /* 大小 */
-        minmax(96px, .8fr)   /* 权限 */
-        minmax(80px, .7fr)   /* 所有者 */
-        minmax(70px, .6fr)   /* 组 */
-        minmax(120px, 1fr);  /* 修改时间 */
+        minmax(160px, 2fr)    /* 名称 */
+        minmax(72px, .55fr)   /* 大小 */
+        minmax(104px, .8fr)   /* 权限：固定 8 字宽（rwx[755]） */
+        minmax(130px, .9fr)   /* 所有者/组 */
+        minmax(120px, 1fr);   /* 修改时间 */
     align-items: center;
     /*
      * gap 必须一致，否则表头列与数据列位置错开（表头原先没设 gap 用了 0，
@@ -510,10 +534,17 @@
     text-align: right;
 }
 
+/*
+ * 大小与权限两列用等宽字体 + tabular-nums。
+ * 权限列尤其重要：改成固定三位字母（r-x / rwx）后，等宽字体保证每行字符位置一致，
+ * 右对齐时左右沿都对得齐。
+ */
 .fm-item-size,
 .fm-item-mode {
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    white-space: pre;
 }
 
 /*
@@ -534,8 +565,8 @@
     padding-right: 8px;
 }
 
-.fm-item-owner,
-.fm-item-group {
+/* 所有者/组已合并成一列，长名字省略；斜杠分隔保持原样 */
+.fm-item-owner {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
