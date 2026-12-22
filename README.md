@@ -169,12 +169,14 @@ dtb 的 model 属性
 且 `/tmp/sysinfo/model` 位于 tmpfs、每次启动由 `02_sysinfo` 重新生成，用户态
 一次性补丁无法持久生效。
 
-做法：`Build.sh` 的设备定制段读取 `Device.yaml` 的 `Model_dts`（DTS 里的原始名）
-与 `Model`（目标名），把源码树 `target/linux/mediatek/dts/<设备>.dts` 里的原始名
-替换为目标名，编译时生成 dtb，型号在 dtb 层生效。
+做法：仓库自带 `Devices/<设备>/dts/` 下的 DTS 副本（型号直接写在副本的 `model` 里），
+`Build.sh` 在构建时把副本复制进源码树 `target/linux/mediatek/dts/`，并把
+`target/linux/mediatek/image/filogic.mk` 中对应设备的 `DEVICE_DTS` 指向副本；
+上游原 DTS 不改动，型号在 dtb 层生效。
 
-- 两个字段缺失、相同，或 DTS 中找不到原始名时，脚本输出明确提示并跳过，不会静默出错
-- 型号带空格，替换前会转义 sed 元字符
+- 设备 profile 可在 `Devices/<设备>/filogic-*.mk` 中新增（整段复制上游设备定义），
+  `Build.sh` 追加到 `filogic.mk` 末尾；本仓库当前新增 `cudy_tr3000-128mb-v1`
+- `Device.yaml` 的 `Target` 指向实际编译的 profile；型号字符串只维护在 DTS 副本里
 
 ### 注意事项
 
@@ -210,13 +212,9 @@ ruby 的 `RUBY_ENABLE_YJIT` 在 aarch64 上默认开启，而 YJIT 是用 Rust �
 # 设备型号（用于固件命名与 Artifact 命名）
 Model: "Cudy TR3000"
 
-# DTS 中的原始型号名（dtb model 属性）
-# 由 Build.sh 的设备定制段把 DTS 里的此字符串替换为 Model
-# 可选；缺失或与 Model 相同则跳过型号替换
-Model_dts: "Cudy TR3000 v1 (OpenWrt U-Boot layout)"
-
 # 设备 TARGET（用于 make defconfig）
-Target: "CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3000-v1-ubootmod=y"
+# cudy_tr3000-128mb-v1 由 Build.sh 追加到 filogic.mk
+Target: "CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3000-128mb-v1=y"
 ```
 
 ### 软件包列表（写在 Device.yaml 末尾）
@@ -279,7 +277,7 @@ disable_components:
    - 外部版本**更新** → 删 feeds 链接后克隆替换
    - 版本相同或外部更旧 → **不拉取不编译**，直接用 feeds 自带
    - 任一侧版本无法提取 → 无法证明相同，采用外部版本
-2. **设备定制**：合并 `files/` 用户态文件、修改 DTS、内核配置等（目标文件带 `if [ -f ]` 防护，不存在时跳过）
+2. **设备定制**：合并 `files/` 用户态文件、复制自带 DTS、追加设备 profile 等（目标文件带 `if [ -f ]` 防护，不存在时跳过）
 
 `files/` 的内容与**固件根目录**一一对应，由 `[3.1]` 的 `Build.sh` 并进源码树
 `package/base-files/files/`（base-files 的 `Package/install` 会 `cp ./files/*` 收集，
@@ -302,7 +300,7 @@ add_or_keep luci-theme-argon \
 add_or_keep luci-app-openclash \
     https://github.com/vernesong/OpenClash.git OpenClash
 
-# ---- 2) 设备定制：合并用户态文件 + 修改设备型号名称 ----
+# ---- 2) 设备定制：合并用户态文件 + 复制自带 DTS / 追加设备 profile ----
 BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEVICE_DIR="${DEVICE_DIR:-$BUILD_SH_DIR}"
 DEVICE_FILES="${DEVICE_FILES:-$DEVICE_DIR/files}"
@@ -310,7 +308,7 @@ if [ -d "$DEVICE_FILES" ]; then
     cp -a "$DEVICE_FILES/." "$OPENWRT_DIR/package/base-files/files/"
 fi
 
-# 型号字符串取自同目录 Device.yaml 的 Model_dts / Model
+# 型号字符串直接写在 Devices/<设备>/dts/ 的副本里
 ```
 
 #### 默认网络配置（lan IP 与网口归属）
@@ -468,8 +466,6 @@ mkdir -p "Devices/NanoPi R4S"
 
 ```yaml
 Model: "NanoPi R4S"
-# 可选：DTS 中的原始型号名（Build.sh 的型号替换用它作为「原字符串」）
-# Model_dts: "..."
 Target: "CONFIG_TARGET_rockchip_armv8_DEVICE_friendlyarm_nanopi-r4s=y"
 
 # 软件包列表（写在同一文件末尾）
@@ -519,7 +515,7 @@ device:
 
 | 设备 | TARGET | 状态 |
 |------|--------|------|
-| Cudy TR3000 | `CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3000-v1-ubootmod=y` | 支持 |
+| Cudy TR3000 | `CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3000-128mb-v1=y`（本地 profile，复制自 ubootmod） | 支持 |
 
 ## 输出文件
 

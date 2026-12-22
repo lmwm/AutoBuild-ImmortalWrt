@@ -12,6 +12,9 @@ OPENWRT_DIR="$(pwd)"
 # 必须在最前面定好，因为脚本是在 cd 进源码树之后以绝对路径调用的，不能用相对路径。
 BUILD_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# 仓库根目录：/Devices/<设备>/ 往上两级
+REPO_ROOT="$(cd "$BUILD_SH_DIR/../.." && pwd)"
+
 # 1) 外部软件包：feeds 无此包则克隆；外部 PKG_VERSION 更新才删链接替换，否则用自带。
 
 EXT_TMP_DIR="${TMPDIR:-/tmp}/ext-pkg-src"
@@ -28,13 +31,8 @@ ext_pkg_makefile() {
         printf '%s\n' "$1/Makefile"
         return 0
     fi
-    find "$1" -mindepth 2 -maxdepth 2 -name Makefile -type f 2>/dev/null \
-        | while IFS= read -r mk; do
-            if grep -qE 'BuildPackage|/package\.mk|/luci\.mk' "$mk" 2>/dev/null; then
-                printf '%s\n' "$mk"
-                break
-            fi
-        done
+    find "$1" -mindepth 2 -maxdepth 2 -name Makefile -type f \
+        -exec grep -lE 'BuildPackage|/package\.mk|/luci\.mk' {} + 2>/dev/null | head -1
 }
 
 # $1 是否比 $2 新（相等不算新）
@@ -90,6 +88,31 @@ add_or_keep() {
 }
 
 mkdir -p "$EXT_TMP_DIR"
+trap 'rm -rf "$EXT_TMP_DIR"' EXIT
+
+# 本地 LuCI 应用：<包名> <源码目录> <校验文件> [旧别名]
+install_local_luci_app() {
+    local name="$1" src="$2" probe="$3" alias="${4:-}"
+
+    if [ ! -f "$src/Makefile" ] || [ ! -f "$src/$probe" ]; then
+        echo "[ERROR] 未找到自带的 $name 应用源码: $src"
+        exit 1
+    fi
+    find "$OPENWRT_DIR/package/feeds/" \( -name "$name" -o -name "${alias:-$name}" \) \
+        -exec rm -rf {} + 2>/dev/null || true
+    rm -rf "$OPENWRT_DIR/package/app/$name" "$OPENWRT_DIR/package/app/${alias:-$name}"
+    mkdir -p "$OPENWRT_DIR/package/app"
+    cp -a "$src" "$OPENWRT_DIR/package/app/$name"
+    [ -f "$OPENWRT_DIR/package/app/$name/Makefile" ] || {
+        echo "[ERROR] $name 源码复制失败"
+        exit 1
+    }
+    grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' "$OPENWRT_DIR/package/app/$name/Makefile" || {
+        echo "[ERROR] $name 的 Makefile 不是标准 LuCI 应用形式"
+        exit 1
+    }
+    echo "[OK] $name 本地应用源码已加入 package/app/$name"
+}
 
 # 各外部包
 add_or_keep luci-theme-argon \
@@ -105,20 +128,22 @@ add_or_keep luci-app-openclash \
 # 放入包内 root/etc/openclash/core/clash_meta，随固件安装，首次启动无需联网下载。
 # clash_meta 是 OpenClash 固定查找路径（见 openclash_core.sh）；下载/解压失败即中止构建。
 install_openclash_core() {
-    local pkg_dir="$OPENWRT_DIR/package/app/OpenClash/luci-app-openclash"
+    # 包可能来自外部克隆（package/app/OpenClash）或 feeds 自带，按实际路径定位
+    local pkg_dir
+    pkg_dir=$(find -L "$OPENWRT_DIR/package" -maxdepth 4 -type d -name luci-app-openclash 2>/dev/null | head -1)
     local core_dir="$pkg_dir/root/etc/openclash/core"
     local core_url="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz"
     local tar_file="$EXT_TMP_DIR/clash-linux-arm64.tar.gz"
     local extract_dir="$EXT_TMP_DIR/openclash-core"
     local i ok=0
 
-    [ -d "$pkg_dir" ] || { echo "[ERROR] 未找到 OpenClash 包目录: $pkg_dir"; exit 1; }
+    [ -n "$pkg_dir" ] && [ -d "$pkg_dir" ] || { echo "[ERROR] 未找到 OpenClash 包目录"; exit 1; }
     mkdir -p "$core_dir"
     rm -rf "$extract_dir"
     mkdir -p "$extract_dir"
 
     for i in 1 2 3; do
-        if curl -fsSL --retry 3 --connect-timeout 20 -o "$tar_file" "$core_url"; then
+        if curl -fsSL --connect-timeout 20 -o "$tar_file" "$core_url"; then
             ok=1
             break
         fi
@@ -136,57 +161,12 @@ install_openclash_core() {
 
 install_openclash_core
 
-# 1.4) File（luci-app-file）：仓库根目录自带的完整 LuCI 应用源码（标准可编译的 luci-app 包）
-#
-# 源码位于 <仓库根>/luci-app-file/：
-#   Makefile（标准 luci.mk 形式）+ luasrc/ + htdocs/ + po/zh_Hans/ + root/
-# 已内置上游 385151f 的代码与我们的改造：Argon 3.x 皮肤、精简 UI
-# （移除侧边栏/快速访问/「此设备」虚拟视图，启动直接进根目录）、完整中文翻译
-# 与随主包安装的 file_bundled.zh-cn.lmo。
-# 构建时不再从 GitHub 克隆上游、也不再打补丁；直接复制到 package/app/luci-app-file 作为标准包编译。
-FILE_APP_SRC="$(cd "$BUILD_SH_DIR/../.." && pwd)/luci-app-file"
-if [ ! -f "$FILE_APP_SRC/Makefile" ] || [ ! -f "$FILE_APP_SRC/luasrc/view/file/index.htm" ]; then
-    echo "[ERROR] 未找到自带的 File 应用源码: $FILE_APP_SRC"
-    exit 1
-fi
-# 同名 feeds 链接与旧的 harbor-file 包目录若存在要清掉，避免 package 重名或残留旧插件
-find "$OPENWRT_DIR/package/feeds/" \( -name "luci-app-file" -o -name "luci-app-harbor-file" \) -exec rm -rf {} + 2>/dev/null || true
-rm -rf "$OPENWRT_DIR/package/app/luci-app-file" "$OPENWRT_DIR/package/app/luci-app-harbor-file"
-mkdir -p "$OPENWRT_DIR/package/app"
-cp -a "$FILE_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-file"
-[ -f "$OPENWRT_DIR/package/app/luci-app-file/Makefile" ] || {
-    echo "[ERROR] File 应用源码复制失败"
-    exit 1
-}
-grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
-    "$OPENWRT_DIR/package/app/luci-app-file/Makefile" || {
-    echo "[ERROR] File 的 Makefile 不是标准 LuCI 应用形式"
-    exit 1
-}
-echo "[OK] File 本地应用源码已加入 package/app/luci-app-file（Argon 皮肤 + 精简 UI + 中文语言包）"
-
-# 1.4.1) IPv6 修复（luci-app-ipv6fix）：仓库根目录自带完整 LuCI 应用源码
-#
-# 应用从防火墙 wan 区域解析 WAN 网络，检查 WAN IPv6 与 odhcpd 状态；
-# 可手动或由 procd watchdog 自动修复。
-IPV6FIX_APP_SRC="$(cd "$BUILD_SH_DIR/../.." && pwd)/luci-app-ipv6fix"
-if [ ! -f "$IPV6FIX_APP_SRC/Makefile" ] || [ ! -f "$IPV6FIX_APP_SRC/luasrc/view/ipv6fix/index.htm" ]; then
-    echo "[ERROR] 未找到自带的 IPv6 Fix 应用源码: $IPV6FIX_APP_SRC"
-    exit 1
-fi
-find "$OPENWRT_DIR/package/feeds/" -name "luci-app-ipv6fix" -exec rm -rf {} + 2>/dev/null || true
-rm -rf "$OPENWRT_DIR/package/app/luci-app-ipv6fix"
-cp -a "$IPV6FIX_APP_SRC" "$OPENWRT_DIR/package/app/luci-app-ipv6fix"
-[ -f "$OPENWRT_DIR/package/app/luci-app-ipv6fix/Makefile" ] || {
-    echo "[ERROR] IPv6 Fix 应用源码复制失败"
-    exit 1
-}
-grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
-    "$OPENWRT_DIR/package/app/luci-app-ipv6fix/Makefile" || {
-    echo "[ERROR] IPv6 Fix 的 Makefile 不是标准 LuCI 应用形式"
-    exit 1
-}
-echo "[OK] IPv6 Fix 本地应用源码已加入 package/app/luci-app-ipv6fix"
+# 1.4) 本地 LuCI 应用：仓库根目录自带完整源码（标准 luci.mk 包），直接复制到 package/app
+#   luci-app-file（Makefile + ucode/ + htdocs/ + po/ + root/）
+#   luci-app-ipv6fix（Makefile + luasrc/ + root/）
+#   构建时不再克隆上游、也不打补丁；旧别名 luci-app-harbor-file 一并清理。
+install_local_luci_app luci-app-file "$REPO_ROOT/luci-app-file" "ucode/filemgmt.uc" "luci-app-harbor-file"
+install_local_luci_app luci-app-ipv6fix "$REPO_ROOT/luci-app-ipv6fix" "luasrc/view/ipv6fix/index.htm"
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
