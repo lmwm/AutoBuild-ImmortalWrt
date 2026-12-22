@@ -58,10 +58,10 @@ enable:
   - openssh-sftp-server
   - usbutils
 
-  # Android 调试工具：新版 android-tools（35.0.2）的 adb
-  # 不用源码树自带的旧版 adb（Android 5.0.2，对现代设备反复要求授权）；
-  # 包与 brotli 依赖由 Build.sh 的 1.4.2 段从 vjt/openwrt-android-tools 复制。
-  # 同批还编出 fastboot，需要时在这里加一行 - fastboot 即可。
+  # Android 调试工具：使用 ImmortalWrt 官方源码树自带的 adb
+  # （package/utils/adb，基于 Android 5.0.2，PKG_VERSION 5.0.2~6fe92d1a）。
+  # 已知对现代 Android 设备可能反复要求授权；如遇问题再换新版 android-tools，
+  # 参考配方已备份在 References/openwrt-android-tools/。
   - adb
 
   # MBIM / QMI 拨号（路由器直接拨号用；需 CPE 侧切到对应 USB 组合）

@@ -188,54 +188,6 @@ grep -q '^include $(TOPDIR)/feeds/luci/luci.mk' \
 }
 echo "[OK] IPv6 Fix 本地应用源码已加入 package/app/luci-app-ipv6fix"
 
-# 1.4.2) adb / fastboot（android-tools 35.x）
-#
-# 为什么不启用源码树自带的 package/utils/adb：那是 Android 5.0.2 的旧实现
-# （PKG_VERSION 5.0.2~6fe92d1a），对现代 Android 设备会反复要求授权。
-# 这里改用 nmeum/android-tools（Alpine/Arch 同源的 Linux 移植，35.0.2），
-# 配方取自 vjt/openwrt-android-tools 的 openwrt/{android-tools,brotli}。
-#
-# 为什么还要带 brotli：android-tools >= 34 通过 pkg-config 链接
-# libbrotli{common,dec,enc}，而 ImmortalWrt 25.12 的 feeds 里没有 brotli 包
-# （2026-12-22 按 packages feed 的 openwrt-25.12 分支与主树逐层核实）。
-ANDROID_TOOLS_REPO="https://github.com/vjt/openwrt-android-tools.git"
-# 已核实的提交（2026-04-27），固定使用以保证构建可复现
-ANDROID_TOOLS_REF="f24c1999231b53c204a427aa819dcaf6e70ed6fc"
-ANDROID_TOOLS_SRC="$EXT_TMP_DIR/openwrt-android-tools"
-
-rm -rf "$ANDROID_TOOLS_SRC"
-if ! git clone "$ANDROID_TOOLS_REPO" "$ANDROID_TOOLS_SRC" >/dev/null 2>&1; then
-    echo "[ERROR] 克隆失败: $ANDROID_TOOLS_REPO"
-    exit 1
-fi
-if ! git -C "$ANDROID_TOOLS_SRC" checkout -q "$ANDROID_TOOLS_REF"; then
-    echo "[ERROR] 无法切换到 android-tools 配方提交: $ANDROID_TOOLS_REF"
-    exit 1
-fi
-
-for pkg in android-tools brotli; do
-    if [ ! -f "$ANDROID_TOOLS_SRC/openwrt/$pkg/Makefile" ]; then
-        echo "[ERROR] 配方缺少 $pkg/Makefile: $ANDROID_TOOLS_SRC/openwrt/$pkg"
-        exit 1
-    fi
-    rm -rf "$OPENWRT_DIR/package/app/$pkg"
-    cp -a "$ANDROID_TOOLS_SRC/openwrt/$pkg" "$OPENWRT_DIR/package/app/$pkg"
-done
-
-# 源码树自带的 package/utils/adb 与本包 PKG_NAME 都是 adb，同时存在会重名；
-# 只删源码树副本（每次构建都是新克隆，不回写仓库）。
-rm -rf "$OPENWRT_DIR/package/utils/adb"
-
-# 配方里的 Build/Configure 假定 protobuf 在 package/protobuf，
-# 但 feeds 安装后实际在 package/feeds/packages/protobuf；改成正确路径。
-AT_MK="$OPENWRT_DIR/package/app/android-tools/Makefile"
-sed -i 's|package/protobuf/host/compile|package/feeds/packages/protobuf/host/compile|' "$AT_MK"
-grep -q 'package/feeds/packages/protobuf/host/compile' "$AT_MK" || {
-    echo "[ERROR] android-tools 的 protobuf host 构建路径修补失败"
-    exit 1
-}
-echo "[OK] android-tools(adb/fastboot) + brotli 已加入 package/app"
-
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
 
 # 1.5) 系统精简：LuCI 只保留 Argon 一个主题
