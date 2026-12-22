@@ -279,33 +279,39 @@ else
     echo "[INFO] 无设备文件目录（$DEVICE_FILES），跳过用户态文件覆盖"
 fi
 
-# 设备型号：用仓库内的 DTS 副本，不修改上游原文件。
+# 设备 profile：Cudy TR3000 128MB v1（复制上游 cudy_tr3000-v1-ubootmod）
 #
-# 上游 target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1-ubootmod.dts 的 model 是
-# "Cudy TR3000 v1 (OpenWrt U-Boot layout)"，运行时由 preinit 从
-# /proc/device-tree/model 写入 /tmp/sysinfo/model，LuCI 状态页显示的就是它。
-# 这里把仓库里的副本复制进源码树，并把 filogic.mk 中该设备的 DEVICE_DTS 指向副本。
-# 型号字符串直接写在副本里，构建时不做任何替换。
-#
-# 注意：dts/ 目录没有 Makefile，DTB 由 include/image.mk 的 Device/Build/dtb
-# 按 DEVICE_DTS 指定的文件名直接编译，新增 DTS 不需要注册清单。
-DTS_NAME="mt7981b-cudy-tr3000-v1-ubootmod-custom"
+# 上游只有 cudy_tr3000-v1-ubootmod 与 cudy_tr3000-256mb-v1 两个 U-Boot 布局设备。
+# 这里新增 cudy_tr3000-128mb-v1：菜单显示 "Cudy TR3000 128MB v1"，DTS 用仓库自带的
+# dts/mt7981b-cudy-tr3000-128mb-v1.dts（复制自 ubootmod，model 改为 "Cudy TR3000"）。
+# 设备块追加到 filogic.mk 末尾，不改上游既有设备定义；dts/ 目录没有 Makefile，
+# DTB 由 include/image.mk 的 Device/Build/dtb 按 DEVICE_DTS 指定的文件名直接编译。
+DTS_NAME="mt7981b-cudy-tr3000-128mb-v1"
 DTS_SRC="$BUILD_SH_DIR/dts/$DTS_NAME.dts"
 DTS_DST_DIR="$OPENWRT_DIR/target/linux/mediatek/dts"
 FILOGIC_MK="$OPENWRT_DIR/target/linux/mediatek/image/filogic.mk"
+EXTRA_MK="$BUILD_SH_DIR/filogic-128mb.mk"
 
 if [ ! -f "$DTS_SRC" ]; then
-    echo "[ERROR] 未找到自定义 DTS: $DTS_SRC"
+    echo "[ERROR] 未找到 128MB 版 DTS: $DTS_SRC"
+    exit 1
+fi
+if [ ! -f "$EXTRA_MK" ]; then
+    echo "[ERROR] 未找到 128MB 版设备定义: $EXTRA_MK"
     exit 1
 fi
 cp -a "$DTS_SRC" "$DTS_DST_DIR/$DTS_NAME.dts"
 
-sed -i "s|^  DEVICE_DTS := mt7981b-cudy-tr3000-v1-ubootmod\$|  DEVICE_DTS := $DTS_NAME|" "$FILOGIC_MK"
-grep -q "^  DEVICE_DTS := $DTS_NAME\$" "$FILOGIC_MK" || {
-    echo "[ERROR] filogic.mk 中 DEVICE_DTS 替换失败: $FILOGIC_MK"
+if grep -q 'Device/cudy_tr3000-128mb-v1' "$FILOGIC_MK"; then
+    echo "[ERROR] filogic.mk 已存在 cudy_tr3000-128mb-v1，避免重复追加"
+    exit 1
+fi
+cat "$EXTRA_MK" >> "$FILOGIC_MK"
+grep -q 'TARGET_DEVICES += cudy_tr3000-128mb-v1' "$FILOGIC_MK" || {
+    echo "[ERROR] 128MB 版设备定义追加失败: $FILOGIC_MK"
     exit 1
 }
-echo "[OK] 已启用自定义 DTS: $DTS_NAME（上游原文件未改动）"
+echo "[OK] 已加入设备 profile: cudy_tr3000-128mb-v1（DTS: $DTS_NAME）"
 
 # 其他定制按需添加；默认 lan 地址与网口归属见 files/etc/uci-defaults/99-cudy-tr3000-defaults。
 
