@@ -6,7 +6,10 @@
 
 set -e
 
-OPENWRT_DIR="$(pwd)"
+# 用物理路径：工作流里 immortalwrt 是指向 /tmp/immortalwrt 的符号链接，
+# 若保留逻辑路径（pwd 默认），find "$OPENWRT_DIR" -type d 不会跟随链接本身，
+# 会找不到 package/app 下的包目录（2026-12-23 run 51136818382 实测）。
+OPENWRT_DIR="$(pwd -P)"
 
 # 脚本自身所在目录：后面多处需要按位置定位本仓库里的资源（files/、根目录的 luci-app-file/）。
 # 必须在最前面定好，因为脚本是在 cd 进源码树之后以绝对路径调用的，不能用相对路径。
@@ -209,7 +212,7 @@ prune_extra_themes() {
     fi
 
     # 替换后的依赖必须真的有包可满足，否则同样会打不出 LuCI
-    if ! find "$OPENWRT_DIR" -maxdepth 5 -type d -name luci-theme-argon 2>/dev/null | grep -q .; then
+    if ! find -L "$OPENWRT_DIR" -maxdepth 5 -type d -name luci-theme-argon 2>/dev/null | grep -q .; then
         echo "[ERROR] 未找到 luci-theme-argon 包目录，集合依赖无法满足"
         exit 1
     fi
