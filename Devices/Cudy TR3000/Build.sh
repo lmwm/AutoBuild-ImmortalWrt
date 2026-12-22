@@ -284,8 +284,8 @@ fi
 # 上游 target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1-ubootmod.dts 的 model 是
 # "Cudy TR3000 v1 (OpenWrt U-Boot layout)"，运行时由 preinit 从
 # /proc/device-tree/model 写入 /tmp/sysinfo/model，LuCI 状态页显示的就是它。
-# 这里把仓库里的副本复制进源码树，并把 filogic.mk 中该设备的 DEVICE_DTS 指向副本，
-# 再按 Device.yaml 的 Model_dts -> Model 替换副本里的 model 字符串。
+# 这里把仓库里的副本复制进源码树，并把 filogic.mk 中该设备的 DEVICE_DTS 指向副本。
+# 型号字符串直接写在副本里，构建时不做任何替换。
 #
 # 注意：dts/ 目录没有 Makefile，DTB 由 include/image.mk 的 Device/Build/dtb
 # 按 DEVICE_DTS 指定的文件名直接编译，新增 DTS 不需要注册清单。
@@ -306,32 +306,6 @@ grep -q "^  DEVICE_DTS := $DTS_NAME\$" "$FILOGIC_MK" || {
     exit 1
 }
 echo "[OK] 已启用自定义 DTS: $DTS_NAME（上游原文件未改动）"
-
-DTS_FILE="$DTS_DST_DIR/$DTS_NAME.dts"
-
-DEVICE_CONF="$DEVICE_DIR/Device.yaml"
-YAML_MODEL=""
-YAML_MODEL_DTS=""
-if [ -f "$DEVICE_CONF" ]; then
-    # 型号可能带空格，用 sed 而非 awk
-    YAML_MODEL=$(grep '^Model:' "$DEVICE_CONF" | sed 's/^Model: *//' | tr -d '"' | tr -d "'")
-    YAML_MODEL_DTS=$(grep '^Model_dts:' "$DEVICE_CONF" | sed 's/^Model_dts: *//' | tr -d '"' | tr -d "'")
-fi
-
-if [ -z "$YAML_MODEL_DTS" ] || [ "$YAML_MODEL_DTS" = "$YAML_MODEL" ]; then
-    echo "[INFO] Device.yaml 未配置可用的 Model_dts（或与 Model 相同），跳过型号修改"
-elif [ ! -f "$DTS_FILE" ]; then
-    echo "[WARN] DTS 文件不存在: $DTS_FILE，跳过型号修改"
-elif grep -qF "$YAML_MODEL_DTS" "$DTS_FILE"; then
-    # 替换前转义 sed 元字符，避免型号名中的 . * [ ] \ / & 被当正则
-    SED_FROM=$(printf '%s' "$YAML_MODEL_DTS" | sed 's/[][\\.*^$\/&]/\\&/g')
-    SED_TO=$(printf '%s' "$YAML_MODEL" | sed 's/[&\/]/\\&/g')
-    sed -i "s|$SED_FROM|$SED_TO|g" "$DTS_FILE"
-    echo "[OK] 设备型号已修改: $YAML_MODEL_DTS -> $YAML_MODEL"
-else
-    # 多半是上游已改名：显式告警，不静默继续
-    echo "[WARN] DTS 中未找到 \"$YAML_MODEL_DTS\"，型号未修改: $DTS_FILE"
-fi
 
 # 其他定制按需添加；默认 lan 地址与网口归属见 files/etc/uci-defaults/99-cudy-tr3000-defaults。
 

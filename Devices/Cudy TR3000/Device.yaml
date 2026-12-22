@@ -1,13 +1,9 @@
 # Cudy TR3000 设备配置：设备参数 + 软件包列表，由 FullBuild.yml [1.3] 与 [3.3] 读取
-# （Build.sh 另读 Model / Model_dts 做 DTS 改名）。
+# （Build.sh 另读 Model 做固件命名；设备型号直接写在自带 DTS 副本里）。
 # 结构约定：参数键顶格书写；列表段放文件末尾；条目一律 "  - 名称" 形式。
 
 # 设备型号（用于固件命名与 Artifact 命名）
 Model: "Cudy TR3000"
-
-# DTS 中的原始型号名（dtb model 属性），可选；
-# Build.sh 会把它替换为 Model；缺失或与 Model 相同则跳过
-Model_dts: "Cudy TR3000 v1 (OpenWrt U-Boot layout)"
 
 # 设备 TARGET（用于 make defconfig）
 Target: "CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3000-v1-ubootmod=y"
