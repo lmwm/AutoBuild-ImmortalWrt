@@ -139,6 +139,19 @@
   [5.5] 上传完整编译产物（整个 bin 目录）
 ```
 
+另有独立 job `yuzhii-uboot`（仅 Cudy TR3000、非 `skip_compile` 时运行）：
+
+```
+  [U1] 安装依赖
+  [U2] 克隆 Yuzhii0718/bl-mt798x-dhcpd（master）
+  [U3] 编译 U-Boot（BOARD=cudy_tr3000-v1 VERSION=2025 VARIANT=ubootmod）
+  [U4] 上传 Yuzhii U-Boot 产物（artifact: yuzhii-uboot-<run_id>）
+  [U5] 失败时上传日志
+```
+
+官方源码树的 U-Boot（`preloader.bin` / `bl31-uboot.fip`）仍随 `bin/` 上传；
+Yuzhii 版是额外一份，不覆盖官方产物。
+
 ## 构建方式：仅全量编译
 
 本仓库**只保留全量编译（full）一种模式**，直接手动触发 `FullBuild.yml`：
@@ -519,7 +532,7 @@ device:
 
 ## 输出文件
 
-编译完成后最多上传 4 个 Artifact。Artifact 名称以**编译时间** `YYYYMMDD-HHMM` 开头（时区取 job 的 `TZ`，当前 `Asia/Shanghai`），便于在 Actions 页面按编译先后排序；设备型号中的**空格去掉**（如 `CudyTR3000`），避免下载的 zip 文件名带空格。下载后的压缩包名即 `<Artifact 名称>.zip`。
+编译完成后最多上传 5 个 Artifact（前 4 个来自 `build`，最后 1 个来自 `yuzhii-uboot`）。前 4 个 Artifact 名称以**编译时间** `YYYYMMDD-HHMM` 开头（时区取 job 的 `TZ`，当前 `Asia/Shanghai`），便于在 Actions 页面按编译先后排序；设备型号中的**空格去掉**（如 `CudyTR3000`），避免下载的 zip 文件名带空格。下载后的压缩包名即 `<Artifact 名称>.zip`。
 
 | Artifact | 下载后文件名 | 内容 |
 |----------|--------------|------|
@@ -527,6 +540,7 @@ device:
 | `...-recovery` | `20260922-1930-ImmortalWrt-CudyTR3000-v25.12.2-recovery.zip` | 恢复/工厂固件（匹配 `*recovery*`、`*factory*`），无此产物时跳过 |
 | `...-config` | `20260922-1930-ImmortalWrt-CudyTR3000-v25.12.2-config.zip` | 编译配置，文件名为 `编译时间-设备型号-ImmortalWrt-V版本-构建号-config.config` |
 | `...-full` | `20260922-1930-ImmortalWrt-CudyTR3000-v25.12.2-full.zip` | **完整编译产物**（见下） |
+| `yuzhii-uboot-<run_id>` | `yuzhii-uboot-<run_id>.zip` | 额外编译的 Yuzhii U-Boot（`fip-...-fit.bin` 与 `bl2-...-fit.img`，TR3000 ubootmod） |
 
 > 全量编译对该设备会正常产出 `initramfs-recovery.itb`。若某次没有 recovery 产物，
 > `[5.3]` 输出一条 `No files were found ...` 的警告并上传 0 个文件，属预期现象。

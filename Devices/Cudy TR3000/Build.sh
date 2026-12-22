@@ -296,6 +296,24 @@ grep -q 'TARGET_DEVICES += cudy_tr3000-128mb-v1' "$FILOGIC_MK" || {
 }
 echo "[OK] 已加入设备 profile: cudy_tr3000-128mb-v1（DTS: $DTS_NAME）"
 
+# U-Boot 包按 BUILD_DEVICES 决定是否默认选中：
+# upstream 的 U-Boot/mt7981_cudy_tr3000-v1 只写了 cudy_tr3000-v1-ubootmod，
+# 新 profile 若不补上，u-boot/trusted-firmware-a 不会被 defconfig 选中，
+# 镜像阶段会缺 mt7981-cudy-ddr3-bl2.img 而失败（run 51137787430 实测）。
+UBOOT_MK="$OPENWRT_DIR/package/boot/uboot-mediatek/Makefile"
+if [ -f "$UBOOT_MK" ]; then
+    sed -i '/define U-Boot\/mt7981_cudy_tr3000-v1$/,/^endef$/ {
+        s/^\(  BUILD_DEVICES:=cudy_tr3000-v1-ubootmod\)$/\1 cudy_tr3000-128mb-v1/
+    }' "$UBOOT_MK"
+    if grep -q '^  BUILD_DEVICES:=cudy_tr3000-v1-ubootmod cudy_tr3000-128mb-v1$' "$UBOOT_MK"; then
+        echo "[OK] 已把 cudy_tr3000-128mb-v1 加入 U-Boot BUILD_DEVICES"
+    else
+        echo "[WARN] U-Boot BUILD_DEVICES 未包含新 profile，检查上游结构是否变化"
+    fi
+else
+    echo "[WARN] 未找到 uboot-mediatek Makefile: $UBOOT_MK"
+fi
+
 # 其他定制按需添加；默认 lan 地址与网口归属见 files/etc/uci-defaults/99-cudy-tr3000-defaults。
 
 echo "[OK] Build.sh 执行完成"

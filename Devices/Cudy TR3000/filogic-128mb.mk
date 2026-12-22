@@ -9,7 +9,12 @@ define Device/cudy_tr3000-128mb-v1
   DEVICE_DTS_DIR := ../dts
   # DTS 的 compatible 仍为 cudy,tr3000-v1-ubootmod，补上旧设备名保证 sysupgrade 兼容
   SUPPORTED_DEVICES += cudy,tr3000-v1-ubootmod
-  DEVICE_PACKAGES := kmod-usb3 kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware automount
+  # 上游 U-Boot/mt7981_cudy_tr3000-v1 的 BUILD_DEVICES 只挂 cudy_tr3000-v1-ubootmod；
+  # 不把本 profile 补进 BUILD_DEVICES，u-boot 包不会按默认选中，BL2/FIP 产物缺失，
+  # 构建会在 ARTIFACT/preloader.bin 处 cat 不到 mt7981-cudy-ddr3-bl2.img。
+  # 这里显式依赖 U-Boot 与 BL2 包（由 Build.sh 同时补 BUILD_DEVICES）。
+  DEVICE_PACKAGES := u-boot-mt7981_cudy_tr3000-v1 trusted-firmware-a-mt7981-cudy-ddr3 \
+	kmod-usb3 kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware automount
   UBINIZE_OPTS := -E 5
   BLOCKSIZE := 128k
   PAGESIZE := 2048

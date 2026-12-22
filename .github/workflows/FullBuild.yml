@@ -742,3 +742,61 @@ jobs:
 
       # 构建树缓存及其时间戳重置/裁剪步骤已整体移除（体积超配额且曾误删 core.h）；
       # 每次从零编译，加速由 ccache 承担。详见 README。
+
+  # 第二个 U-Boot（Yuzhii0718/bl-mt798x-dhcpd，VARIANT=ubootmod）：与上面的官方 U-Boot 并存，
+  # 独立 job 构建，不进入 `bin/`，作为单独 artifact 上传。
+  yuzhii-uboot:
+    if: ${{ !inputs.skip_compile && inputs.device == 'Cudy TR3000' }}
+    runs-on: ubuntu-latest
+    name: "编译 Yuzhii U-Boot"
+    timeout-minutes: 90
+    steps:
+      - name: "[U1] 安装依赖"
+        run: |
+          sudo apt-get update -y -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            gcc-aarch64-linux-gnu build-essential flex bison libssl-dev \
+            device-tree-compiler python3 nodejs npm qemu-user-static
+          echo "[OK] 依赖安装完成"
+
+      - name: "[U2] 克隆 Yuzhii U-Boot"
+        run: |
+          rm -rf /tmp/bl-mt798x-dhcpd
+          ok=0
+          for attempt in 1 2 3; do
+            if git clone --depth 1 https://github.com/Yuzhii0718/bl-mt798x-dhcpd.git /tmp/bl-mt798x-dhcpd; then
+              ok=1
+              break
+            fi
+            echo "[WARN] 克隆失败，10 秒后重试（第 ${attempt}/3 次）"
+            sleep 10
+          done
+          [ "$ok" -eq 1 ] || { echo "::error::克隆 Yuzhii U-Boot 失败"; exit 1; }
+          echo "[OK] 源码 HEAD: $(git -C /tmp/bl-mt798x-dhcpd rev-parse --short HEAD)"
+
+      - name: "[U3] 编译 U-Boot (TR3000 / ubootmod)"
+        working-directory: /tmp/bl-mt798x-dhcpd
+        run: |
+          set -o pipefail
+          BOARD=cudy_tr3000-v1 VERSION=2025 VARIANT=ubootmod SILENT=Y \
+            ./build.sh 2>&1 | tee /tmp/yuzhii-uboot.log
+          echo "[OK] U-Boot 编译完成，产物："
+          ls -l output/
+
+      - name: "[U4] 上传 Yuzhii U-Boot 产物"
+        uses: actions/upload-artifact@v4
+        with:
+          name: "yuzhii-uboot-${{ github.run_id }}"
+          path: /tmp/bl-mt798x-dhcpd/output/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: "[U5] 失败时上传日志"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "yuzhii-uboot-log-${{ github.run_id }}"
+          path: /tmp/yuzhii-uboot.log
+          if-no-files-found: warn
+          retention-days: 7
