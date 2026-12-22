@@ -58,6 +58,12 @@ enable:
   - openssh-sftp-server
   - usbutils
 
+  # Android 调试工具：新版 android-tools（35.0.2）的 adb
+  # 不用源码树自带的旧版 adb（Android 5.0.2，对现代设备反复要求授权）；
+  # 包与 brotli 依赖由 Build.sh 的 1.4.2 段从 vjt/openwrt-android-tools 复制。
+  # 同批还编出 fastboot，需要时在这里加一行 - fastboot 即可。
+  - adb
+
   # MBIM / QMI 拨号（路由器直接拨号用；需 CPE 侧切到对应 USB 组合）
   - umbim
   - luci-proto-mbim
