@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+//
+// Cudy TR3000 v1 (OpenWrt U-Boot layout) 的本地 DTS 副本。
+// 目的：不修改上游 target/linux/mediatek/dts/ 里的原文件，由 Build.sh 在构建时
+// 复制进源码树并把 filogic.mk 的 DEVICE_DTS 指向本副本；model 字符串再由
+// Device.yaml 的 Model_dts -> Model 替换。上游改动 DTS 时按需同步此副本。
+
+/dts-v1/;
+#include "mt7981b-cudy-tr3000-v1.dtsi"
+
+/ {
+	model = "Cudy TR3000 v1 (OpenWrt U-Boot layout)";
+	compatible = "cudy,tr3000-v1-ubootmod", "mediatek,mt7981";
+};
+
+&chosen {
+	bootargs = "root=/dev/fit0 rootwait";
+	rootdisk = <&ubi_rootdisk>;
+};
+
+&ubi {
+	reg = <0x5c0000 0x7a40000>;
+
+	volumes {
+		ubi_rootdisk: ubi-volume-fit {
+			volname = "fit";
+		};
+	};
+};

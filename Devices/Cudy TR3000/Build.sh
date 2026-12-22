@@ -279,9 +279,35 @@ else
     echo "[INFO] 无设备文件目录（$DEVICE_FILES），跳过用户态文件覆盖"
 fi
 
-# 修改设备型号：读 Device.yaml 的 Model_dts（DTS 原始名）-> Model（目标名）；
-# 字段缺失/相同或 DTS 未找到原始名时跳过并提示。
-DTS_FILE="target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1-ubootmod.dts"
+# 设备型号：用仓库内的 DTS 副本，不修改上游原文件。
+#
+# 上游 target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1-ubootmod.dts 的 model 是
+# "Cudy TR3000 v1 (OpenWrt U-Boot layout)"，运行时由 preinit 从
+# /proc/device-tree/model 写入 /tmp/sysinfo/model，LuCI 状态页显示的就是它。
+# 这里把仓库里的副本复制进源码树，并把 filogic.mk 中该设备的 DEVICE_DTS 指向副本，
+# 再按 Device.yaml 的 Model_dts -> Model 替换副本里的 model 字符串。
+#
+# 注意：dts/ 目录没有 Makefile，DTB 由 include/image.mk 的 Device/Build/dtb
+# 按 DEVICE_DTS 指定的文件名直接编译，新增 DTS 不需要注册清单。
+DTS_NAME="mt7981b-cudy-tr3000-v1-ubootmod-custom"
+DTS_SRC="$BUILD_SH_DIR/dts/$DTS_NAME.dts"
+DTS_DST_DIR="$OPENWRT_DIR/target/linux/mediatek/dts"
+FILOGIC_MK="$OPENWRT_DIR/target/linux/mediatek/image/filogic.mk"
+
+if [ ! -f "$DTS_SRC" ]; then
+    echo "[ERROR] 未找到自定义 DTS: $DTS_SRC"
+    exit 1
+fi
+cp -a "$DTS_SRC" "$DTS_DST_DIR/$DTS_NAME.dts"
+
+sed -i "s|^  DEVICE_DTS := mt7981b-cudy-tr3000-v1-ubootmod\$|  DEVICE_DTS := $DTS_NAME|" "$FILOGIC_MK"
+grep -q "^  DEVICE_DTS := $DTS_NAME\$" "$FILOGIC_MK" || {
+    echo "[ERROR] filogic.mk 中 DEVICE_DTS 替换失败: $FILOGIC_MK"
+    exit 1
+}
+echo "[OK] 已启用自定义 DTS: $DTS_NAME（上游原文件未改动）"
+
+DTS_FILE="$DTS_DST_DIR/$DTS_NAME.dts"
 
 DEVICE_CONF="$DEVICE_DIR/Device.yaml"
 YAML_MODEL=""
