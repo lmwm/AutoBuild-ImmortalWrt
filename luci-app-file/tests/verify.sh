@@ -62,6 +62,7 @@ chk "menu.d 指向 JS 视图"               "grep -q '\"path\": \"file/overview\
 chk "menu.d 只有视图入口（无旧 local_fs 路由）" "! grep -q 'local_fs' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"
 
 echo "== [4/5] 前端 JS =="
+CSS="$APP/htdocs/luci-static/resources/file/file.css"
 if command -v node >/dev/null 2>&1; then
   if node --check "$APP/htdocs/luci-static/resources/view/file/overview.js" >/dev/null 2>&1; then ok "node --check 通过"; else bad "node --check 通过"; fi
 else
@@ -71,14 +72,23 @@ chk "require 只有内置模块"        "! grep -q \"'require dom'\" '$APP/htdoc
 chk "require file.file 已移除"    "! grep -q \"require file\\.file\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "全部 RPC 走 filemgmt 对象"   "! grep -qE \"object: '[^']*'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' | true; [ \"\$(grep -c \"method:\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 11 ]"
 chk "图标路径按 L.resource 拼接"  "grep -q \"L.resource(ICON_DIR\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "权限格式用方括号"            "grep -q \"'\\[' + raw + '\\]'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+# 权限显示改为 ls -l 风格 10 字符（类型位 + rwxrwxrwx + setuid/setgid/sticky）
+chk "权限用 ls -l 风格（含 s/S/t/T 特殊位）" "grep -q \"special_index === 's'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"type_char + rwx\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "后端 mode 返回 4 位八进制（保留特殊位）" "grep -q \"sprintf('%04o', mode & 0o7777)\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
+# 类型列与按类型分组排序
+chk "存在类型列并可按类型排序"       "grep -q 'fm-col-type' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"sort_header(_('Type'), 'type')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "类型判定函数存在并含压缩包分类" "grep -q 'function file_type_info' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_ARCHIVE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "同类型聚在一起排序"             "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+# 表头居中 + 名称列标题对齐名称文字
+chk "顶栏列名居中"                   "awk '/\\.fm-detail-header > div \\{/,/\\}/' '$CSS' | grep -q 'text-align: center'"
+chk "名称列表头对齐名称文字"         "awk '/\\.fm-detail-header > div\\.fm-col-name \\{/,/\\}/' '$CSS' | grep -q 'padding-left: 43px'"
+chk "类型列已进入六列网格"           "grep -q '6 列：名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间' '$CSS'"
 chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "无 dom.content 调用"         "! grep -q 'dom\\.content' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 # 上级项「..」只应有一个单元格（.fm-item-main），不得再塞 5 个 '-' 列格
 chk "上级项不再塞占位列格"         "! grep -q \"'-', '-', '-', '-', '-'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 
 # Argon 主题会给全局 button/h2 套样式，插件必须显式重置，否则表头错位/标题变卡片
-CSS="$APP/htdocs/luci-static/resources/file/file.css"
 chk "排序按钮重置 Argon 的 button 高度" "awk '/\\.fm-sort-button \\{/,/\\}/' '$CSS' | grep -q 'height: auto'"
 chk "页头标题重置 Argon 的 h2 卡片样式"   "awk '/\\.fm-page > h2 \\{/,/\\}/' '$CSS' | grep -q 'box-shadow: none'"
 chk "首列左侧留白避让选中竖条"           "grep -q 'padding-left: 10px' '$CSS'"

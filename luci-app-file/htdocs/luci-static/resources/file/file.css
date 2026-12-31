@@ -542,22 +542,23 @@
 }
 
 /*
- * 名称 | 大小 | 权限 | 所有者 | 组 | 修改时间
+ * 名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间
  * 大小/权限右对齐并用等宽字体，数字位数对齐后才看得出差异；
- * 所有者与组给固定窄列，名字过长省略。
+ * 权限用 ls -l 风格的 10 字符（drwxr-xr-x），需要固定宽度保证等宽对齐；
+ * 所有者/组给固定窄列，名字过长省略。
  */
 .fm-detail-header,
 .fm-view-details .fm-item {
     /*
-     * 名称 | 大小 | 权限 | 所有者/组 | 修改时间
-     * 所有者与组已合并成一列（用 / 分隔），所以是 5 列。
+     * 6 列：名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间
      */
     grid-template-columns:
-        minmax(160px, 2fr)    /* 名称 */
+        minmax(180px, 2.2fr)  /* 名称 */
+        minmax(86px, .75fr)   /* 类型：文件夹 / 文本 / 图片 / SH 文件 … */
         minmax(72px, .55fr)   /* 大小 */
-        minmax(104px, .8fr)   /* 权限：固定 8 字宽（rwx[755]） */
-        minmax(130px, .9fr)   /* 所有者/组 */
-        minmax(120px, 1fr);   /* 修改时间 */
+        minmax(120px, .95fr)  /* 权限：固定 10 字宽（drwxr-xr-x） */
+        minmax(120px, .85fr)  /* 所有者/组 */
+        minmax(130px, 1fr);   /* 修改时间 */
     align-items: center;
     /*
      * gap 必须一致，否则表头列与数据列位置错开（表头原先没设 gap 用了 0，
@@ -575,8 +576,28 @@
 }
 
 /*
+ * 顶栏列名居中显示（用户要求）：除名称列外，其余列标题在各自列内水平居中。
+ * 名称列的标题单独对齐文件夹名称文字（见下方 .fm-col-name 的 padding-left）。
+ */
+.fm-detail-header > div {
+    text-align: center;
+}
+
+.fm-detail-header .fm-sort-button {
+    justify-content: center;
+}
+
+.fm-detail-header > div.fm-col-name {
+    text-align: left;
+}
+
+.fm-detail-header > div.fm-col-name .fm-sort-button {
+    justify-content: flex-start;
+}
+
+/*
  * 大小与权限两列用等宽字体 + tabular-nums。
- * 权限列尤其重要：改成固定三位字母（r-x / rwx）后，等宽字体保证每行字符位置一致，
+ * 权限列尤其重要：改为 ls -l 风格的 10 字符后，等宽字体保证每行字符位置一致，
  * 右对齐时左右沿都对得齐。
  */
 .fm-item-size,
@@ -590,7 +611,6 @@
 /*
  * 表头与数据行的各列使用同一套左右内边距（含首列），这样文字左沿能对齐：
  *   - 表头与数据行都在 .fm-content 里，左侧留白相同
- *   - 名称列（首列）之前不再额外加 padding，保持与图标同一左沿
  * 也确保右对齐的「大小」「权限」两列不会与相邻列文字相撞。
  */
 .fm-detail-header > div,
@@ -607,6 +627,15 @@
      */
     padding-left: 10px;
     padding-right: 8px;
+}
+
+/*
+ * 名称列表头要对齐的是文件夹名称文字，而不是图标：
+ * 数据行里名称文字左沿 = 10px(左内边距) + 24px(图标) + 9px(图标与文字间距) = 43px。
+ * 表头首列用同样的 padding-left，标题「名称」才会和下面的名称文字对齐。
+ */
+.fm-detail-header > div.fm-col-name {
+    padding-left: 43px;
 }
 
 /* 所有者/组已合并成一列，长名字省略；斜杠分隔保持原样 */
@@ -2193,10 +2222,16 @@
     opacity: .75;
 }
 
-/* 大小列的表头按钮右对齐，与数据列一致 */
-.fm-col-size .fm-sort-button {
-    justify-content: flex-end;
+/*
+ * 表头按钮占满列宽，让「列名居中」在整列宽度内真正居中（否则按钮只有文字宽，
+ * 居中看起来仍贴在列左侧）。名称列例外：它左对齐到名称文字，见上方规则。
+ */
+.fm-detail-header .fm-sort-button {
     width: 100%;
+}
+
+.fm-detail-header > div.fm-col-name .fm-sort-button {
+    justify-content: flex-start;
 }
 
 /* ===== 虚拟 / 内存 / 设备徽标（名称后） ===== */

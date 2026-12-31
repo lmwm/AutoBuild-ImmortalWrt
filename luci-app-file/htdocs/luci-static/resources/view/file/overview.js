@@ -189,30 +189,59 @@ function base_of(path) {
 }
 
 /*
- * 权限显示：固定三位字母 + 方括号八进制，如 rwx[755]、r-x[555]、rw-[644]。
- *
- * 关键点：三个位置（r / w / x）都必须占位，没有该权限就用 '-' 补齐。
- * 早先只输出「实际有的字母」，于是 555 显示成 rx[555]（2 个字）、755 显示成
- * rwx[755]（3 个字），右对齐后左沿差一个字符宽，看起来就是没对齐。
- * 现在位数固定，配合等宽字体（tabular-nums）即可整列严格对齐。
- *
- * mode 非法时返回 '-'（也用于「没有权限信息」的占位）。
+ * 权限显示：与 ls -l 一致，10 个字符 = 类型位 + 9 位 rwxrwxrwx。
+ *   drwxr-xr-x  目录
+ *   -rwxr-xr-x  普通文件
+ *   lrwxrwxrwx  符号链接
+ *   crw-rw-rw-  字符设备 / brw------- 块设备 / prw------- FIFO / srw------- socket
+ * 特殊位：setuid → 属主 x 位为 s/S，setgid → 属组 x 位为 s/S，sticky → 其他 x 位为 t/T。
+ * 后端 mode 是 4 位八进制（含 0o7000 特殊位段）；3 位旧数据也兼容（按 0755 处理）。
+ * 调用方传 item 可拿到 is_link/special/type 决定类型位；只传 mode 字符串时按普通文件处理。
  */
-function format_mode(mode) {
-	var raw = String(mode == null ? '' : mode).trim();
+function format_mode(modeOrItem) {
+	var item = (modeOrItem && typeof modeOrItem === 'object') ? modeOrItem : { mode: modeOrItem };
+	var raw = String(item.mode == null ? '' : item.mode).trim();
 
 	if (!/^[0-7]{3,4}$/.test(raw))
 		return '-';
 
-	var digits = raw.length === 4 ? raw.substring(1) : raw;
-	var owner = parseInt(digits.charAt(0), 8);
-	var letters = '';
+	var digits = raw.length === 4 ? raw : '0' + raw;
+	var special = parseInt(digits.charAt(0), 8);
+	var owner = parseInt(digits.charAt(1), 8);
+	var group = parseInt(digits.charAt(2), 8);
+	var other = parseInt(digits.charAt(3), 8);
 
-	letters += (owner & 4) ? 'r' : '-';
-	letters += (owner & 2) ? 'w' : '-';
-	letters += (owner & 1) ? 'x' : '-';
+	/* 文件类型位 */
+	var type_char = '-';
+	if (item.is_link)
+		type_char = 'l';
+	else if (item.special === 'char')
+		type_char = 'c';
+	else if (item.special === 'block')
+		type_char = 'b';
+	else if (item.special === 'fifo')
+		type_char = 'p';
+	else if (item.special === 'socket')
+		type_char = 's';
+	else if (item.type === 'directory')
+		type_char = 'd';
 
-	return letters + '[' + raw + ']';
+	function rwx(bits, special_bit, special_index) {
+		var out = '';
+		out += (bits & 4) ? 'r' : '-';
+		out += (bits & 2) ? 'w' : '-';
+		if (bits & 1)
+			out += special_bit ? special_index : 'x';
+		else
+			out += special_bit ? (special_index === 's' ? 'S' : 'T') : '-';
+		return out;
+	}
+
+	var setuid = (special & 4) ? 1 : 0;
+	var setgid = (special & 2) ? 1 : 0;
+	var sticky = (special & 1) ? 1 : 0;
+
+	return type_char + rwx(owner, setuid, 's') + rwx(group, setgid, 's') + rwx(other, sticky, 't');
 }
 
 function format_size(bytes) {
@@ -241,18 +270,70 @@ function format_time(ts) {
 }
 
 
+/* 压缩包扩展名（作为「压缩包」类型参与类型列显示与排序） */
+var TYPE_ARCHIVE_EXTS = {
+	zip: 1, tar: 1, gz: 1, tgz: 1, bz2: 1, xz: 1, '7z': 1, rar: 1, zst: 1
+};
+
 /*
- * 排序：文件夹始终排在文件前面，然后按所选字段比较。
+ * 文件类型：用于「类型」列的显示文字与排序分组键。
+ * 键以「序号:名称」开头，保证分组顺序稳定：文件夹 → 链接 → 特殊设备 → 文本/图片/视频/PDF →
+ * 压缩包 → 软件包 → 其他带扩展名的文件（按大写扩展名）→ 无扩展名文件。
+ * 带扩展名但预览分类未知的文件显示成「EXT 文件」，例如 SH 文件、BIN 文件。
+ */
+function file_type_info(item) {
+	if (item.is_link)
+		return { key: '1:link', label: _('Symbolic link') };
+
+	if (item.type === 'directory')
+		return { key: '0:folder', label: _('Folder') };
+
+	switch (item.special) {
+		case 'char':   return { key: '2:char',   label: _('Char device') };
+		case 'block':  return { key: '2:block',  label: _('Block device') };
+		case 'fifo':   return { key: '2:fifo',   label: _('FIFO') };
+		case 'socket': return { key: '2:socket', label: _('Socket') };
+	}
+
+	switch (item.preview) {
+		case 'text':    return { key: '3:text',    label: _('Text') };
+		case 'image':   return { key: '4:image',   label: _('Image') };
+		case 'video':   return { key: '5:video',   label: _('Video') };
+		case 'pdf':     return { key: '6:pdf',     label: 'PDF' };
+		case 'package': return { key: '8:package', label: _('Package') };
+	}
+
+	var ext = String(item.ext || '').toLowerCase();
+
+	if (ext && TYPE_ARCHIVE_EXTS[ext])
+		return { key: '7:archive', label: _('Archive') };
+
+	if (ext)
+		return { key: '9:' + ext, label: ext.toUpperCase() + ' ' + _('File') };
+
+	return { key: 'z:file', label: _('File') };
+}
+
+/*
+ * 排序：先按类型分组（文件夹永远在最前，其余类型按固定顺序聚在一起），
+ * 同一种类型内部再按所选字段比较——
  *   by name：不分大小写的字典序；中文按 Unicode 码位，足够用。
  *   by size：数值比较（目录没有大小，统一按 0 参与，同类内相对顺序不影响）。
+ *   by type：类型组本身按 dir 升降序；组内按名字。
  * 同值时再按名字升序，保证顺序稳定。
  */
 function compare_items(a, b, key, dir) {
-	var a_dir = a.type === 'directory';
-	var b_dir = b.type === 'directory';
+	var ta = file_type_info(a).key;
+	var tb = file_type_info(b).key;
+	var a_dir = ta === '0:folder';
+	var b_dir = tb === '0:folder';
 
 	if (a_dir !== b_dir)
 		return a_dir ? -1 : 1;
+
+	/* 同一种类型聚在一起：非 type 排序时类型组固定升序，组内按所选字段与方向排 */
+	if (ta !== tb)
+		return (ta < tb ? -1 : 1) * (key === 'type' ? dir : 1);
 
 	var cmp = 0;
 
@@ -315,8 +396,11 @@ return view.extend({
 			self.__state.parent = data.parent || parent_of(data.path || '/');
 			self.__state.items = (data.items || []).map(function (item) {
 				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
-				item.display_mode = format_mode(item.mode);
+				item.display_mode = format_mode(item);
 				item.display_mtime = format_time(item.mtime);
+				var type_info = file_type_info(item);
+				item.display_type = type_info.label;
+				item.type_key = type_info.key;
 				/*
 				 * 所有者与组合成一列（用户要求），用 / 分隔：root/root、nobody/nogroup。
 				 * 任一侧缺失用 '-' 占位，保证列内容宽度稳定。
@@ -355,8 +439,8 @@ return view.extend({
 
 	/*
 	 * 始终按详细列表渲染（用户要求：删掉视图切换下拉，固定详细信息）。
-	 * 排序：文件夹永远在文件前面；然后按 sort_key（name / size）与 sort_dir 排。
-	 * 表头「名称」「大小」可点击切换排序方向。
+	 * 排序：文件夹永远在文件前面；同类型聚在一起（见 compare_items）；按 sort_key 与 sort_dir 排。
+	 * 表头「名称」「类型」「大小」可点击切换排序方向。
 	 */
 	render_list: function () {
 		var self = this;
@@ -400,6 +484,7 @@ return view.extend({
 
 		nodes.push(E('div', { 'class': 'fm-detail-header' }, [
 			E('div', { 'class': 'fm-col-name' }, sort_header(_('Name'), 'name')),
+			E('div', { 'class': 'fm-col-type' }, sort_header(_('Type'), 'type')),
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
 			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
@@ -519,6 +604,7 @@ return view.extend({
 
 		if (is_details) {
 			[
+				[ item.display_type, 'fm-item-type' ],
 				[ item.display_size, 'fm-item-size' ],
 				[ item.display_mode, 'fm-item-mode' ],
 				[ item.display_owner_group, 'fm-item-owner' ],
@@ -862,7 +948,7 @@ return view.extend({
 		});
 
 		ui.showModal(_('Permissions'), [
-			E('p', {}, item.path + '  (' + format_mode(item.mode) + ')'),
+			E('p', {}, item.path + '  (' + format_mode(item) + ')'),
 			input,
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
@@ -1061,7 +1147,7 @@ return view.extend({
 			[ _('Name'), item.name ],
 			[ _('Path'), item.path ],
 			[ _('Size'), item.type === 'directory' ? '-' : format_size(item.size) ],
-			[ _('Permissions'), format_mode(item.mode) + ' (' + (item.mode || '-') + ')' ],
+			[ _('Permissions'), format_mode(item) + ' (' + (item.mode || '-') + ')' ],
 			[ _('File owner'), item.owner || '-' ],
 			[ _('Group'), item.group || '-' ],
 			[ _('Modified'), format_time(item.mtime) ],

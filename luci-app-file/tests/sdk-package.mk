@@ -21,7 +21,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=21
+PKG_RELEASE:=23
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=

@@ -256,15 +256,26 @@ function base_name(path) {
 
 function get_ext(name) {
 	let m = match(name, /\.([^.]+)$/);
-	return m ? lc(m[1]) : '';
+	if (!m)
+		return '';
+
+	/*
+	 * 纯数字后缀（lua5.1、perl5.40.0 这类版本号）不是文件类型，
+	 * 当作无扩展名处理，避免类型列显示成「1 文件」「0 文件」。
+	 */
+	return match(m[1], /^[0-9]+$/) ? '' : lc(m[1]);
 }
 
 function mode_octal(mode) {
 	if (type(mode) != 'int')
 		return '---';
 
-	let oct = sprintf('%o', mode);
-	return length(oct) >= 3 ? substr(oct, -3) : sprintf('%03s', oct);
+	/*
+	 * 返回完整 4 位八进制（含 setuid/setgid/sticky）：
+	 * 前端按 ls -l 风格显示 drwxrwxrwt / drwxr-sr-x / -rwxr-xr-x。
+	 * 只取低 12 位（0o7777），文件类型位由前端据 is_link/special/type 判断。
+	 */
+	return sprintf('%04o', mode & 0o7777);
 }
 
 function format_size(bytes) {
@@ -446,7 +457,8 @@ function describe_entry(dir, name) {
 		size: st.size ?? 0,
 		mtime: st.mtime ?? 0,
 		ext: get_ext(name),
-		mode: mode_octal(st.mode),
+		/* ls -l 对符号链接显示链接自身的权限（lrwxrwxrwx），用 lstat 的 mode */
+		mode: mode_octal(is_link ? lst.mode : st.mode),
 		owner: resolve_owner_name(st.uid),
 		group: resolve_group_name(st.gid),
 		uid: st.uid ?? 0,

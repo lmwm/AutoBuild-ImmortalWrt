@@ -888,3 +888,33 @@ msgstr "设备"
 
 msgid "Sort"
 msgstr "点击排序"
+
+msgid "Symbolic link"
+msgstr "符号链接"
+
+msgid "Char device"
+msgstr "字符设备"
+
+msgid "Block device"
+msgstr "块设备"
+
+msgid "FIFO"
+msgstr "命名管道"
+
+msgid "Socket"
+msgstr "套接字"
+
+msgid "Text"
+msgstr "文本"
+
+msgid "Image"
+msgstr "图片"
+
+msgid "Video"
+msgstr "视频"
+
+msgid "Package"
+msgstr "软件包"
+
+msgid "Archive"
+msgstr "压缩包"
