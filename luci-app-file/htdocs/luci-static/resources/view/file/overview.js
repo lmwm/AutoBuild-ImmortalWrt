@@ -7,7 +7,7 @@
  * 文件管理 —— 主视图
  *
  * 2026-12-21 由 Lua + htm 模板整体迁到 ucode + JS：
- *   - 后端：/usr/share/rpcd/ucode/filemgmt（ubus 对象 filemgmt，见 ucode/filemgmt.uc）
+ *   - 后端：/usr/share/rpcd/ucode/filemgmt.uc（ubus 对象 filemgmt）
  *   - 前端：本文件，通过 rpc.declare 调用上面的 ubus 方法
  *
  * 与旧版的界面行为保持一致：桌面端单击选中、双击打开；触屏单击打开；

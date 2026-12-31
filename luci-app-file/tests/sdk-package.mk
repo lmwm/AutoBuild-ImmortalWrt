@@ -6,8 +6,8 @@
 #   应用包 Makefile 是标准 LuCI 应用形式（include $(TOPDIR)/feeds/luci/luci.mk），
 #   在 OpenWrt/ImmortalWrt 完整源码树里可直接 `make package/luci-app-file/compile`；
 #   但独立 SDK 不带 feeds、没有 luci.mk。这里改用标准 include/package.mk 并复刻 luci.mk 的
-#   安装规则（htdocs → /www、root → /），外加 ucode 后端 → /usr/share/ucode/luci/controller/，
-#   产物是标准 .apk。
+#   安装规则（htdocs → /www、root → /），产物是标准 .apk。
+#   rpcd 后端在 root/usr/share/rpcd/ucode/filemgmt.uc，随 root/* 落到 /usr/share/rpcd/ucode/。
 #
 # 2026-12-21 起插件整体迁到 ucode + JS：不再安装 luasrc、不再依赖 luci-compat。
 #
@@ -21,7 +21,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=18
+PKG_RELEASE:=19
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -56,8 +56,6 @@ define Build/Compile
 endef
 
 define Package/$(PKG_NAME)/install
-	$(INSTALL_DIR) $(1)/usr/share/rpcd/ucode
-	$(CP) $(PKG_BUILD_DIR)/ucode/filemgmt.uc $(1)/usr/share/rpcd/ucode/filemgmt.uc
 	$(INSTALL_DIR) $(1)/www
 	$(CP) $(PKG_BUILD_DIR)/htdocs/* $(1)/www/
 	$(INSTALL_DIR) $(1)/

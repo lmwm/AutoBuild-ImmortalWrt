@@ -168,7 +168,7 @@ install_openclash_core
 #   luci-app-file（Makefile + ucode/ + htdocs/ + po/ + root/）
 #   luci-app-ipv6fix（Makefile + luasrc/ + root/）
 #   构建时不再克隆上游、也不打补丁；旧别名 luci-app-harbor-file 一并清理。
-install_local_luci_app luci-app-file "$REPO_ROOT/luci-app-file" "ucode/filemgmt.uc" "luci-app-harbor-file"
+install_local_luci_app luci-app-file "$REPO_ROOT/luci-app-file" "root/usr/share/rpcd/ucode/filemgmt.uc" "luci-app-harbor-file"
 install_local_luci_app luci-app-ipv6fix "$REPO_ROOT/luci-app-ipv6fix" "luasrc/view/ipv6fix/index.htm"
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。

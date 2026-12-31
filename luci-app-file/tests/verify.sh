@@ -23,7 +23,8 @@ bad()  { FAIL=$((FAIL+1)); echo "FAIL $1"; }
 chk()  { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 echo "== [1/5] 目录结构 =="
-chk "ucode 后端存在"            "[ -f '$APP/ucode/filemgmt.uc' ]"
+chk "rpcd ucode 后端存在"       "[ -f '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' ]"
+chk "顶层 ucode/ 已删除（luci.mk 会装错目录）" "[ ! -e '$APP/ucode' ]"
 chk "JS 视图存在"               "[ -f '$APP/htdocs/luci-static/resources/view/file/overview.js' ]"
 chk "独立样式表存在"            "[ -f '$APP/htdocs/luci-static/resources/file/file.css' ]"
 chk "menu.d 路由存在"           "[ -f '$APP/root/usr/share/luci/menu.d/luci-app-file.json' ]"
@@ -45,17 +46,17 @@ chk "安装规则显式收紧权限 chmod 644"   "grep -q 'chmod 644' '$APP/test
 
 echo "== [3/5] ucode 后端 =="
 if command -v ucode >/dev/null 2>&1; then
-  if ucode -c "$APP/ucode/filemgmt.uc" >/dev/null 2>&1; then ok "ucode -c 编译通过"; else bad "ucode -c 编译通过"; fi
+  if ucode -c "$APP/root/usr/share/rpcd/ucode/filemgmt.uc" >/dev/null 2>&1; then ok "ucode -c 编译通过"; else bad "ucode -c 编译通过"; fi
 else
   echo "SKIP ucode -c（本机没有 ucode）"
 fi
 for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info; do
-  chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/ucode/filemgmt.uc'"
+  chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 done
-chk "导出 19 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/ucode/filemgmt.uc')\" -eq 19 ]"
-chk "虚拟目录只读判定存在"             "grep -q 'VIRTUAL_ROOTS' '$APP/ucode/filemgmt.uc' && grep -q \"Only virtual filesystems are read-only\" '$APP/ucode/filemgmt.uc'"
-chk "断链用 lstat 兜底"                "grep -q 'is_link' '$APP/ucode/filemgmt.uc' && grep -q 'link_broken' '$APP/ucode/filemgmt.uc'"
-chk "所有者/组从 passwd/group 解析"     "grep -q '/etc/passwd' '$APP/ucode/filemgmt.uc' && grep -q '/etc/group' '$APP/ucode/filemgmt.uc'"
+chk "导出 19 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 19 ]"
+chk "虚拟目录只读判定存在"             "grep -q 'VIRTUAL_ROOTS' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q \"Only virtual filesystems are read-only\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
+chk "断链用 lstat 兜底"                "grep -q 'is_link' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q 'link_broken' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
+chk "所有者/组从 passwd/group 解析"     "grep -q '/etc/passwd' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q '/etc/group' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 chk "acl 授予 filemgmt 对象"            "grep -q '\"filemgmt\"' '$APP/root/usr/share/rpcd/acl.d/luci-app-file.json'"
 chk "menu.d 指向 JS 视图"               "grep -q '\"path\": \"file/overview\"' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"
 chk "menu.d 只有视图入口（无旧 local_fs 路由）" "! grep -q 'local_fs' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"

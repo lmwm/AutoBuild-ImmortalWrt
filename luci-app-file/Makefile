@@ -5,10 +5,16 @@ include $(TOPDIR)/rules.mk
 # 精简 UI + 删除设置页（配置固化为常量）+ 内置中文语言包。
 #
 # 2026-12-21 起整体由 Lua + htm 模板迁到 ucode + JS：
-#   - 后端：ucode/filemgmt.uc（rpcd 插件 → /usr/share/rpcd/ucode/filemgmt.uc，ubus 对象 filemgmt）
+#   - 后端：root/usr/share/rpcd/ucode/filemgmt.uc（rpcd 插件，ubus 对象 filemgmt）
 #   - 前端：htdocs/luci-static/resources/view/file/overview.js（LuCI JS 视图）
 #   - 路由：root/usr/share/luci/menu.d/luci-app-file.json + root/usr/share/rpcd/acl.d/luci-app-file.json
 #   不再依赖 luci-compat 与 luci-lua-runtime。
+#
+# 后端为什么不放顶层 ucode/ 目录：luci.mk 会把顶层 ucode/ 整个装到
+# /usr/share/ucode/luci（LuCI 模块目录），而 rpcd 只扫描 /usr/share/rpcd/ucode/。
+# 放顶层 ucode/ 时 ubus 对象 filemgmt 不会注册，前端报
+# "RPC call to filemgmt/list failed ... Object not found"。
+# 放在 root/ 下由 luci.mk 的 `cp -pR root/*` 原样落到 /usr/share/rpcd/ucode/。
 #
 # 放进 OpenWrt/ImmortalWrt 源码树的 package/ 下即可按标准 LuCI 应用编译：
 #   make package/luci-app-file/compile V=s
@@ -20,7 +26,7 @@ LUCI_DEPENDS:=+rpcd +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=18
+PKG_RELEASE:=19
 PKG_LICENSE:=MIT
 
 include $(TOPDIR)/feeds/luci/luci.mk

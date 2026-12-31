@@ -8,7 +8,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 
 | 层 | 迁移前 | 迁移后 |
 |---|---|---|
-| 后端 | `luasrc/controller/file.lua`（3688 行，30 个接口） | `ucode/filemgmt.uc`（rpcd 插件，ubus 对象 `filemgmt`，19 个方法） |
+| 后端 | `luasrc/controller/file.lua`（3688 行，30 个接口） | `root/usr/share/rpcd/ucode/filemgmt.uc`（rpcd 插件，ubus 对象 `filemgmt`，19 个方法） |
 | 前端 | `luasrc/view/file/index.htm`（6349 行，内联 CSS + JS） | `htdocs/luci-static/resources/view/file/overview.js`（JS 视图）+ `file.css` |
 | 路由 | 控制器里 `entry(...)` | `root/usr/share/luci/menu.d/luci-app-file.json`（view 类型） |
 | 权限 | 无 | `root/usr/share/rpcd/acl.d/luci-app-file.json`（授予 `filemgmt`） |
@@ -24,6 +24,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 2. **rpcd 忽略全局可写的 ucode 插件**：日志 `Ignoring ucode script ... because it is world writable`。Windows 挂载盘复制出来的文件是 `0666/0777`，必须在打包安装段与 postinst 都 `chmod 644`。
 3. **ucode 模块不能用 `export`**：`require` 加载的模块要 `return { ... }` 导出（与 `index.uc` 一致）；用 `import` 会让文件切到 ES module 模式，那样 `return` 反而非法。
 4. **LuCI JS 没有 `dom` 模块**：`require dom` 是 404（`DOM` 只是全局对象）；`view`/`rpc`/`ui` 才是内置模块。
+5. **后端不能放顶层 `ucode/` 目录**（2027-01-01 修复，r19）：`luci.mk` 会把顶层 `ucode/` 整个装到 `/usr/share/ucode/luci`（LuCI 模块目录），而 rpcd 只扫描 `/usr/share/rpcd/ucode/`。独立 SDK 打包时 `tests/sdk-package.mk` 手动指定了安装路径所以一直正常，随固件编译后 `filemgmt` 对象没有注册，页面报 `RPC call to filemgmt/list failed ... -32000: Object not found`。正确位置是 `root/usr/share/rpcd/ucode/filemgmt.uc`，由 `luci.mk` 的 `cp -pR root/*` 原样安装。
 
 ### 保留的全部界面行为
 
@@ -72,7 +73,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 
 ```
 Makefile                                 标准 LuCI 应用 Makefile（include $(TOPDIR)/feeds/luci/luci.mk）
-ucode/filemgmt.uc                        rpcd ucode 后端（ubus 对象 filemgmt，19 个方法）
+root/usr/share/rpcd/ucode/filemgmt.uc    rpcd ucode 后端（ubus 对象 filemgmt，19 个方法）
 htdocs/luci-static/resources/view/file/overview.js   LuCI JS 视图
 htdocs/luci-static/resources/file/file.css          样式表（Argon token 配色）
 htdocs/luci-static/resources/file/icons/*.svg       12 个纯色图标
@@ -110,7 +111,7 @@ cd $SDK && make package/file/compile
 bash tests/verify.sh
 ```
 
-脚本检查目录结构、包依赖、ucode 编译、19 个方法导出、前端 JS 语法与关键函数、图标纯色、po 与 lmo 一致，共 58 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
+脚本检查目录结构、包依赖、ucode 编译、19 个方法导出、前端 JS 语法与关键函数、图标纯色、po 与 lmo 一致，共 59 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
 
 ## 许可证
 
