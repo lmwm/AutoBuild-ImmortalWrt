@@ -26,7 +26,7 @@ LUCI_DEPENDS:=+rpcd +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci
 
 PKG_NAME:=luci-app-file
 PKG_VERSION:=1.0
-PKG_RELEASE:=23
+PKG_RELEASE:=24
 PKG_LICENSE:=MIT
 
 include $(TOPDIR)/feeds/luci/luci.mk

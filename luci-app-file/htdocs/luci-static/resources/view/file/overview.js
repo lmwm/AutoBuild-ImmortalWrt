@@ -276,14 +276,15 @@ var TYPE_ARCHIVE_EXTS = {
 };
 
 /*
- * 文件类型：用于「类型」列的显示文字与排序分组键。
- * 键以「序号:名称」开头，保证分组顺序稳定：文件夹 → 链接 → 特殊设备 → 文本/图片/视频/PDF →
- * 压缩包 → 软件包 → 其他带扩展名的文件（按大写扩展名）→ 无扩展名文件。
+ * 文件类型：仅内部用于排序分组（类型列已按用户要求撤回）。
+ * 键以「序号:名称」开头，保证分组顺序稳定：文件夹 → 特殊设备 → 文本/图片/视频/PDF →
+ * 压缩包 → 软件包 → 其他带扩展名的文件（按大写扩展名）→ 无扩展名文件 → 符号链接。
+ * 符号链接排在所有文件之后（用户要求默认排序里链接在文件后面）。
  * 带扩展名但预览分类未知的文件显示成「EXT 文件」，例如 SH 文件、BIN 文件。
  */
 function file_type_info(item) {
 	if (item.is_link)
-		return { key: '1:link', label: _('Symbolic link') };
+		return { key: 'zz:link', label: _('Symbolic link') };
 
 	if (item.type === 'directory')
 		return { key: '0:folder', label: _('Folder') };
@@ -398,9 +399,8 @@ return view.extend({
 				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
 				item.display_mode = format_mode(item);
 				item.display_mtime = format_time(item.mtime);
-				var type_info = file_type_info(item);
-				item.display_type = type_info.label;
-				item.type_key = type_info.key;
+				/* 仅内部用于排序分组，不再有类型列 */
+				item.type_key = file_type_info(item).key;
 				/*
 				 * 所有者与组合成一列（用户要求），用 / 分隔：root/root、nobody/nogroup。
 				 * 任一侧缺失用 '-' 占位，保证列内容宽度稳定。
@@ -440,7 +440,7 @@ return view.extend({
 	/*
 	 * 始终按详细列表渲染（用户要求：删掉视图切换下拉，固定详细信息）。
 	 * 排序：文件夹永远在文件前面；同类型聚在一起（见 compare_items）；按 sort_key 与 sort_dir 排。
-	 * 表头「名称」「类型」「大小」可点击切换排序方向。
+	 * 表头「名称」「大小」可点击切换排序方向。
 	 */
 	render_list: function () {
 		var self = this;
@@ -484,7 +484,6 @@ return view.extend({
 
 		nodes.push(E('div', { 'class': 'fm-detail-header' }, [
 			E('div', { 'class': 'fm-col-name' }, sort_header(_('Name'), 'name')),
-			E('div', { 'class': 'fm-col-type' }, sort_header(_('Type'), 'type')),
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
 			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
@@ -604,7 +603,6 @@ return view.extend({
 
 		if (is_details) {
 			[
-				[ item.display_type, 'fm-item-type' ],
 				[ item.display_size, 'fm-item-size' ],
 				[ item.display_mode, 'fm-item-mode' ],
 				[ item.display_owner_group, 'fm-item-owner' ],

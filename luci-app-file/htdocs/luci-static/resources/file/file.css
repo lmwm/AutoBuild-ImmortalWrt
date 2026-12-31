@@ -542,7 +542,7 @@
 }
 
 /*
- * 名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间
+ * 名称 | 大小 | 权限 | 所有者/组 | 修改时间
  * 大小/权限右对齐并用等宽字体，数字位数对齐后才看得出差异；
  * 权限用 ls -l 风格的 10 字符（drwxr-xr-x），需要固定宽度保证等宽对齐；
  * 所有者/组给固定窄列，名字过长省略。
@@ -550,11 +550,10 @@
 .fm-detail-header,
 .fm-view-details .fm-item {
     /*
-     * 6 列：名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间
+     * 5 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间（类型列已按用户要求撤回）
      */
     grid-template-columns:
         minmax(180px, 2.2fr)  /* 名称 */
-        minmax(86px, .75fr)   /* 类型：文件夹 / 文本 / 图片 / SH 文件 … */
         minmax(72px, .55fr)   /* 大小 */
         minmax(120px, .95fr)  /* 权限：固定 10 字宽（drwxr-xr-x） */
         minmax(120px, .85fr)  /* 所有者/组 */
@@ -576,24 +575,11 @@
 }
 
 /*
- * 顶栏列名居中显示（用户要求）：除名称列外，其余列标题在各自列内水平居中。
- * 名称列的标题单独对齐文件夹名称文字（见下方 .fm-col-name 的 padding-left）。
+ * 表头文字必须与下方数据列采用同一对齐方式，否则列名和列内容会错位：
+ *   - 名称、所有者/组、修改时间：左对齐
+ *   - 大小、权限：右对齐（数据列也是右对齐）
+ * 不再把所有列名强行居中（之前那样会让列名浮在列中间、与数据对不上）。
  */
-.fm-detail-header > div {
-    text-align: center;
-}
-
-.fm-detail-header .fm-sort-button {
-    justify-content: center;
-}
-
-.fm-detail-header > div.fm-col-name {
-    text-align: left;
-}
-
-.fm-detail-header > div.fm-col-name .fm-sort-button {
-    justify-content: flex-start;
-}
 
 /*
  * 大小与权限两列用等宽字体 + tabular-nums。
@@ -684,6 +670,12 @@
     min-height: 38px;
     gap: 10px;
     padding: 5px 0;
+    /*
+     * 去掉左右透明边框：.fm-item 基础样式有 1px 透明边框，而表头没有，
+     * 导致数据行内容比表头窄 2px、首列左沿差 1px，列宽逐列错开。
+     */
+    border-left: 0;
+    border-right: 0;
     border-bottom: 1px solid var(--fm-border);
     border-radius: 0;
     box-sizing: border-box;
@@ -2223,8 +2215,9 @@
 }
 
 /*
- * 表头按钮占满列宽，让「列名居中」在整列宽度内真正居中（否则按钮只有文字宽，
- * 居中看起来仍贴在列左侧）。名称列例外：它左对齐到名称文字，见上方规则。
+ * 表头排序按钮占满列宽，并按对应数据列的对齐方式摆放：
+ * 名称左对齐（与名称文字同左沿）、大小右对齐（与数值同右沿）。
+ * 不能居中：数据列不是居中排列的，表头居中就与列内容错位。
  */
 .fm-detail-header .fm-sort-button {
     width: 100%;
@@ -2232,6 +2225,10 @@
 
 .fm-detail-header > div.fm-col-name .fm-sort-button {
     justify-content: flex-start;
+}
+
+.fm-detail-header > div.fm-col-size .fm-sort-button {
+    justify-content: flex-end;
 }
 
 /* ===== 虚拟 / 内存 / 设备徽标（名称后） ===== */
