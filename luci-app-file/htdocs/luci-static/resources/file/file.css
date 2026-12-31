@@ -543,8 +543,8 @@
 
 /*
  * 名称 | 大小 | 权限 | 所有者/组 | 修改时间
- * 大小/权限右对齐并用等宽字体，数字位数对齐后才看得出差异；
- * 权限用 ls -l 风格的 10 字符（drwxr-xr-x），需要固定宽度保证等宽对齐；
+ * 名称、所有者/组、修改时间左对齐；大小、权限居中（表头与数据都居中）；
+ * 大小/权限用等宽字体保证每行字符位置一致；
  * 所有者/组给固定窄列，名字过长省略。
  */
 .fm-detail-header,
@@ -567,24 +567,21 @@
     box-sizing: border-box;
 }
 
+/*
+ * 数据列对齐：大小、权限居中（用户要求）；名称、所有者/组、修改时间左对齐。
+ * 表头列名与下方数据采用同一对齐方式，列名才会落在数据正上方。
+ */
 .fm-item-size,
 .fm-item-mode,
 .fm-col-size,
 .fm-col-mode {
-    text-align: right;
+    text-align: center;
 }
-
-/*
- * 表头文字必须与下方数据列采用同一对齐方式，否则列名和列内容会错位：
- *   - 名称、所有者/组、修改时间：左对齐
- *   - 大小、权限：右对齐（数据列也是右对齐）
- * 不再把所有列名强行居中（之前那样会让列名浮在列中间、与数据对不上）。
- */
 
 /*
  * 大小与权限两列用等宽字体 + tabular-nums。
  * 权限列尤其重要：改为 ls -l 风格的 10 字符后，等宽字体保证每行字符位置一致，
- * 右对齐时左右沿都对得齐。
+ * 居中时左右沿也对得齐。
  */
 .fm-item-size,
 .fm-item-mode {
@@ -597,7 +594,7 @@
 /*
  * 表头与数据行的各列使用同一套左右内边距（含首列），这样文字左沿能对齐：
  *   - 表头与数据行都在 .fm-content 里，左侧留白相同
- * 也确保右对齐的「大小」「权限」两列不会与相邻列文字相撞。
+ * 也确保居中的「大小」「权限」两列不会与相邻列文字相撞。
  */
 .fm-detail-header > div,
 .fm-view-details .fm-item > .fm-item-column {
@@ -2215,20 +2212,21 @@
 }
 
 /*
- * 表头排序按钮占满列宽，并按对应数据列的对齐方式摆放：
- * 名称左对齐（与名称文字同左沿）、大小右对齐（与数值同右沿）。
- * 不能居中：数据列不是居中排列的，表头居中就与列内容错位。
+ * 表头排序按钮占满列宽，并与对应数据列采用同一对齐方式：
+ * 名称左对齐（与名称文字同左沿）、大小居中（与数值列同对齐）。
+ * 排序箭头是按钮内容的一部分，会随标题一起居中。
  */
 .fm-detail-header .fm-sort-button {
     width: 100%;
 }
 
-.fm-detail-header > div.fm-col-name .fm-sort-button {
+.fm-detail-header > div.fm-col-name .fm-sort-button,
+.fm-detail-header > div.fm-col-mtime .fm-sort-button {
     justify-content: flex-start;
 }
 
 .fm-detail-header > div.fm-col-size .fm-sort-button {
-    justify-content: flex-end;
+    justify-content: center;
 }
 
 /* ===== 虚拟 / 内存 / 设备徽标（名称后） ===== */

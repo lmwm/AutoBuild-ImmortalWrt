@@ -80,10 +80,13 @@ chk "类型列已撤回（无 fm-col-type）" "! grep -q 'fm-col-type' '$APP/htd
 chk "文件类型函数仍用于排序分组且含压缩包分类" "grep -q 'function file_type_info' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_ARCHIVE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "同类型聚在一起排序"             "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "符号链接排在文件之后"           "grep -q \"'zz:link'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-# 名称列标题对齐名称文字；表头对齐方式与数据列一致（大小/权限右对齐）
+# 名称列标题对齐名称文字；表头对齐方式与数据列一致（大小/权限居中，数据也居中）
 chk "名称列表头对齐名称文字"         "awk '/\\.fm-detail-header > div\\.fm-col-name \\{/,/\\}/' '$CSS' | grep -q 'padding-left: 43px'"
-chk "表头大小列右对齐（与数据一致）" "awk '/\\.fm-detail-header > div\\.fm-col-size \\.fm-sort-button \\{/,/\\}/' '$CSS' | grep -q 'justify-content: flex-end'"
-chk "表头不再强制居中"               "! grep -q '顶栏列名居中显示' '$CSS'"
+chk "数据大小/权限列居中"            "awk '/\\.fm-item-size,/,/\\}/' '$CSS' | grep -q 'text-align: center'"
+chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > div\\.fm-col-size \\.fm-sort-button \\{/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
+chk "表头修改时间可点击排序"         "grep -q \"sort_header(_('Modified'), 'mtime')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "按修改时间排序逻辑存在"         "grep -q \"key === 'mtime'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "按大小排序文件夹排到末尾"       "grep -q \"return a_dir ? 1 : -1\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "五列网格（类型列已撤回）"       "grep -q '5 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间' '$CSS'"
 chk "数据行去掉左右透明边框以对齐网格" "awk '/\\.fm-view-details \\.fm-item \\{/,/\\}/' '$CSS' | grep -q 'border-left: 0'"
 chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"

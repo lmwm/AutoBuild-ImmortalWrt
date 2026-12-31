@@ -316,41 +316,52 @@ function file_type_info(item) {
 }
 
 /*
- * 排序：先按类型分组（文件夹永远在最前，其余类型按固定顺序聚在一起），
- * 同一种类型内部再按所选字段比较——
- *   by name：不分大小写的字典序；中文按 Unicode 码位，足够用。
- *   by size：数值比较（目录没有大小，统一按 0 参与，同类内相对顺序不影响）。
- *   by type：类型组本身按 dir 升降序；组内按名字。
- * 同值时再按名字升序，保证顺序稳定。
+ * 排序：
+ *   by name（默认）：文件夹在前 → 文件按类型分组（同类聚在一起）→ 符号链接最后；
+ *                   组内按名称不分大小写字典序。
+ *   by size：不按类型分组、文件夹不再固定压在最前（用户要求优化文件夹干扰）——
+ *            所有文件严格按字节数排，文件夹没有可比的显示大小（显示 '-'），统一排到末尾。
+ *   by mtime：所有条目按修改时间排序（文件夹也有修改时间，正常参与），同时间按名称。
+ * 同值时统一再按名称升序，保证顺序稳定。
  */
 function compare_items(a, b, key, dir) {
+	var a_dir = !a.is_link && a.type === 'directory';
+	var b_dir = !b.is_link && b.type === 'directory';
+	var an = String(a.name || '').toLowerCase();
+	var bn = String(b.name || '').toLowerCase();
+
+	if (key === 'size') {
+		/* 文件夹排到末尾，文件按真实大小比较 */
+		if (a_dir !== b_dir)
+			return a_dir ? 1 : -1;
+		var av = a_dir ? 0 : Number(a.size || 0);
+		var bv = b_dir ? 0 : Number(b.size || 0);
+		var size_cmp = av - bv;
+		if (size_cmp === 0)
+			size_cmp = an < bn ? -1 : (an > bn ? 1 : 0);
+		return size_cmp * dir;
+	}
+
+	if (key === 'mtime') {
+		var am = Number(a.mtime || 0);
+		var bm = Number(b.mtime || 0);
+		var time_cmp = am - bm;
+		if (time_cmp === 0)
+			time_cmp = an < bn ? -1 : (an > bn ? 1 : 0);
+		return time_cmp * dir;
+	}
+
+	/* 默认按名称：文件夹 → 同类型文件 → 符号链接 */
 	var ta = file_type_info(a).key;
 	var tb = file_type_info(b).key;
-	var a_dir = ta === '0:folder';
-	var b_dir = tb === '0:folder';
 
 	if (a_dir !== b_dir)
 		return a_dir ? -1 : 1;
 
-	/* 同一种类型聚在一起：非 type 排序时类型组固定升序，组内按所选字段与方向排 */
 	if (ta !== tb)
-		return (ta < tb ? -1 : 1) * (key === 'type' ? dir : 1);
+		return ta < tb ? -1 : 1;
 
-	var cmp = 0;
-
-	if (key === 'size') {
-		var av = a_dir ? 0 : Number(a.size || 0);
-		var bv = b_dir ? 0 : Number(b.size || 0);
-		cmp = av - bv;
-	}
-
-	if (cmp === 0) {
-		var an = String(a.name || '').toLowerCase();
-		var bn = String(b.name || '').toLowerCase();
-		cmp = an < bn ? -1 : (an > bn ? 1 : 0);
-	}
-
-	return cmp * dir;
+	return (an < bn ? -1 : (an > bn ? 1 : 0)) * dir;
 }
 
 /* ---------------- 视图 ---------------- */
@@ -440,7 +451,7 @@ return view.extend({
 	/*
 	 * 始终按详细列表渲染（用户要求：删掉视图切换下拉，固定详细信息）。
 	 * 排序：文件夹永远在文件前面；同类型聚在一起（见 compare_items）；按 sort_key 与 sort_dir 排。
-	 * 表头「名称」「大小」可点击切换排序方向。
+	 * 表头「名称」「大小」「修改时间」可点击切换排序方向。
 	 */
 	render_list: function () {
 		var self = this;
@@ -487,7 +498,7 @@ return view.extend({
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
 			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
-			E('div', { 'class': 'fm-col-mtime' }, _('Modified'))
+			E('div', { 'class': 'fm-col-mtime' }, sort_header(_('Modified'), 'mtime'))
 		]));
 
 		var grid = E('div', { 'class': 'fm-grid fm-view-details' });
