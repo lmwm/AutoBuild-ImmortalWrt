@@ -143,6 +143,7 @@ var ICON_DIR = 'file/icons';
 /*
  * 图标全部是纯色描边 SVG（stroke=currentColor），暗色主题自动跟随。
  * 链接优先判定：链接到目录 folder_link、链接到文件 link、断链 link_broken。
+ * 其余按文件具体类型取图标（文件夹 / 图片 / 视频 / 音频 / PDF / 压缩包 / 软件包 / 脚本 / 配置 / 文本 / 设备 / 普通文件）。
  */
 function icon_name_for(item) {
 	if (item.is_link) {
@@ -151,18 +152,7 @@ function icon_name_for(item) {
 		return item.type === 'directory' ? 'folder_link' : 'link';
 	}
 
-	if (item.type === 'directory')
-		return 'folder_dir';
-
-	switch (item.preview) {
-	case 'text':
-	case 'image':
-	case 'video':
-	case 'pdf':
-		return item.preview;
-	default:
-		return 'file';
-	}
+	return file_type_info(item).icon || 'file';
 }
 
 function icon_url(name) {
@@ -270,49 +260,104 @@ function format_time(ts) {
 }
 
 
-/* 压缩包扩展名（作为「压缩包」类型参与类型列显示与排序） */
+/* 各具体类型的扩展名集合（全部小写，与后端 get_ext 的输出一致） */
 var TYPE_ARCHIVE_EXTS = {
 	zip: 1, tar: 1, gz: 1, tgz: 1, bz2: 1, xz: 1, '7z': 1, rar: 1, zst: 1
 };
+var TYPE_IMAGE_EXTS = {
+	png: 1, jpg: 1, jpeg: 1, gif: 1, bmp: 1, webp: 1, svg: 1, ico: 1, avif: 1
+};
+var TYPE_VIDEO_EXTS = {
+	mp4: 1, webm: 1, ogg: 1, ogv: 1, mov: 1, m4v: 1, mkv: 1, avi: 1
+};
+var TYPE_AUDIO_EXTS = {
+	mp3: 1, wav: 1, flac: 1, aac: 1, m4a: 1, opus: 1
+};
+var TYPE_SCRIPT_EXTS = {
+	sh: 1, bash: 1, ash: 1, zsh: 1, lua: 1, py: 1, pl: 1, rb: 1, js: 1, php: 1
+};
+var TYPE_CONFIG_EXTS = {
+	conf: 1, cfg: 1, ini: 1, json: 1, xml: 1, yaml: 1, yml: 1, toml: 1, env: 1, list: 1
+};
+var TYPE_TEXT_EXTS = {
+	txt: 1, log: 1, md: 1, rst: 1, csv: 1, html: 1, htm: 1, css: 1
+};
+var TYPE_PACKAGE_EXTS = { ipk: 1, apk: 1 };
+var TYPE_PROGRAM_EXTS = { bin: 1, so: 1, ko: 1, o: 1, exe: 1, elf: 1, dll: 1 };
 
 /*
- * 文件类型：用于「类型」列显示与排序分组（类型列已恢复，不可排序）。
- * 键以「序号:名称」开头，保证分组顺序稳定：文件夹 → 特殊设备 → 文本/图片/视频/PDF →
- * 压缩包 → 软件包 → 其他带扩展名的文件（按大写扩展名）→ 无扩展名文件 → 符号链接。
+ * 文件类型：用于「类型」列的显示文字、图标与排序分组（类型列不可排序）。
+ * 键以「序号:名称」开头，保证分组顺序稳定：
+ *   文件夹 → 特殊设备 → 图片 → 视频 → 音频 → PDF → 压缩包 → 软件包 →
+ *   脚本 → 配置 → 文本 → 其他带扩展名的文件 → 无扩展名文件 → 符号链接。
  * 符号链接排在所有文件之后（用户要求链接在文件后面）。
- * 带扩展名但预览分类未知的文件显示成「EXT 文件」，例如 SH 文件、BIN 文件。
+ * 返回的 icon 是 icons/ 目录下对应的纯色 SVG 名。
  */
 function file_type_info(item) {
 	if (item.is_link)
-		return { key: 'zz:link', label: _('Symbolic link') };
+		return { key: 'zz:link', label: _('Symbolic link'), icon: 'link' };
 
 	if (item.type === 'directory')
-		return { key: '0:folder', label: _('Folder') };
+		return { key: '0:folder', label: _('Folder'), icon: 'folder_dir' };
 
 	switch (item.special) {
-		case 'char':   return { key: '2:char',   label: _('Char device') };
-		case 'block':  return { key: '2:block',  label: _('Block device') };
-		case 'fifo':   return { key: '2:fifo',   label: _('FIFO') };
-		case 'socket': return { key: '2:socket', label: _('Socket') };
-	}
-
-	switch (item.preview) {
-		case 'text':    return { key: '3:text',    label: _('Text') };
-		case 'image':   return { key: '4:image',   label: _('Image') };
-		case 'video':   return { key: '5:video',   label: _('Video') };
-		case 'pdf':     return { key: '6:pdf',     label: 'PDF' };
-		case 'package': return { key: '8:package', label: _('Package') };
+		case 'char':   return { key: '1:char',   label: _('Char device'),   icon: 'device' };
+		case 'block':  return { key: '1:block',  label: _('Block device'),  icon: 'device' };
+		case 'fifo':   return { key: '1:fifo',   label: _('FIFO'),          icon: 'device' };
+		case 'socket': return { key: '1:socket', label: _('Socket'),        icon: 'device' };
 	}
 
 	var ext = String(item.ext || '').toLowerCase();
 
-	if (ext && TYPE_ARCHIVE_EXTS[ext])
-		return { key: '7:archive', label: _('Archive') };
+	if (TYPE_IMAGE_EXTS[ext])
+		return { key: '2:image', label: _('Image'), icon: 'image' };
+
+	if (TYPE_VIDEO_EXTS[ext])
+		return { key: '3:video', label: _('Video'), icon: 'video' };
+
+	if (TYPE_AUDIO_EXTS[ext])
+		return { key: '4:audio', label: _('Audio'), icon: 'audio' };
+
+	if (ext === 'pdf')
+		return { key: '5:pdf', label: 'PDF', icon: 'pdf' };
+
+	if (TYPE_ARCHIVE_EXTS[ext])
+		return { key: '6:archive', label: _('Archive'), icon: 'archive' };
+
+	if (TYPE_PACKAGE_EXTS[ext])
+		return { key: '7:package', label: _('Software package'), icon: 'package' };
+
+	if (TYPE_SCRIPT_EXTS[ext])
+		return { key: '8:script', label: _('Script'), icon: 'script' };
+
+	if (TYPE_CONFIG_EXTS[ext])
+		return { key: '9:config', label: _('Config file'), icon: 'config' };
+
+	if (TYPE_TEXT_EXTS[ext])
+		return { key: 'a:text', label: _('Text'), icon: 'text' };
+
+	if (TYPE_PROGRAM_EXTS[ext])
+		return { key: 'a:program', label: _('Program'), icon: 'program' };
 
 	if (ext)
-		return { key: '9:' + ext, label: ext.toUpperCase() + ' ' + _('File') };
+		return { key: 'b:' + ext, label: _('Other file'), icon: 'file' };
 
-	return { key: 'z:file', label: _('File') };
+	/* 无扩展名：后端把 /etc 下的无扩展名文件判为 text（脚本/配置），保留该提示 */
+	if (item.preview === 'text')
+		return { key: 'a:text', label: _('Text'), icon: 'text' };
+
+	/*
+	 * 无扩展名但属主带执行位（如 /init、/usr/bin 下的二进制）：归为程序。
+	 * mode 是 4 位八进制（如 0755），取倒数第 3 位判断属主执行位。
+	 */
+	var mode_raw = String(item.mode || '');
+	if (/^[0-7]{3,4}$/.test(mode_raw)) {
+		var owner = parseInt(mode_raw.charAt(mode_raw.length - 3), 8);
+		if (owner & 1)
+			return { key: 'a:program', label: _('Program'), icon: 'program' };
+	}
+
+	return { key: 'z:file', label: _('File'), icon: 'file' };
 }
 
 /*
@@ -484,11 +529,11 @@ return view.extend({
 
 		nodes.push(E('div', { 'class': 'fm-detail-header' }, [
 			E('div', { 'class': 'fm-col-name' }, sort_header(_('Name'), 'name')),
+			E('div', { 'class': 'fm-col-type' }, _('Type')),
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
 			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
-			E('div', { 'class': 'fm-col-mtime' }, sort_header(_('Modified'), 'mtime')),
-			E('div', { 'class': 'fm-col-type' }, _('Type'))
+			E('div', { 'class': 'fm-col-mtime' }, sort_header(_('Modified'), 'mtime'))
 		]));
 
 		var grid = E('div', { 'class': 'fm-grid fm-view-details' });
@@ -604,11 +649,11 @@ return view.extend({
 
 		if (is_details) {
 			[
+				[ item.display_type, 'fm-item-type' ],
 				[ item.display_size, 'fm-item-size' ],
 				[ item.display_mode, 'fm-item-mode' ],
 				[ item.display_owner_group, 'fm-item-owner' ],
-				[ item.display_mtime, 'fm-item-mtime' ],
-				[ item.display_type, 'fm-item-type' ]
+				[ item.display_mtime, 'fm-item-mtime' ]
 			].forEach(function (col) {
 				node.appendChild(E('div', { 'class': 'fm-item-column ' + col[1] }, col[0]));
 			});
@@ -1151,7 +1196,7 @@ return view.extend({
 			[ _('File owner'), item.owner || '-' ],
 			[ _('Group'), item.group || '-' ],
 			[ _('Modified'), format_time(item.mtime) ],
-			[ _('Type'), item.type === 'directory' ? _('Folder') : (item.ext ? item.ext.toUpperCase() + ' ' + _('File') : _('File')) ]
+			[ _('Type'), file_type_info(item).label ]
 		];
 
 		if (item.is_link)

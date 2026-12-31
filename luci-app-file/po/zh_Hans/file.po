@@ -918,3 +918,54 @@ msgstr "软件包"
 
 msgid "Archive"
 msgstr "压缩包"
+
+msgid "Script"
+msgstr "脚本"
+
+msgid "Config file"
+msgstr "配置文件"
+
+msgid "Audio"
+msgstr "音频"
+
+msgid "Software package"
+msgstr "软件包"
+
+msgid "Link target"
+msgstr "链接目标"
+
+msgid "Binary preview is not available in this view yet."
+msgstr "此视图暂不支持二进制预览。"
+
+msgid "Failed to load listing"
+msgstr "加载文件列表失败"
+
+msgid "Download"
+msgstr "下载"
+
+msgid "Move"
+msgstr "移动"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Content truncated"
+msgstr "内容已截断"
+
+msgid "Nothing here yet."
+msgstr "此处为空"
+
+msgid "Compressed"
+msgstr "已压缩"
+
+msgid "Extracted"
+msgstr "已解压"
+
+msgid "Delete %s ?"
+msgstr "删除 %s ？"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "Other file"
+msgstr "其他文件"

@@ -79,6 +79,12 @@ chk "后端 mode 返回 4 位八进制（保留特殊位）" "grep -q \"sprintf(
 # 类型列已恢复（仅说明文字、不可排序）；所有排序先按类型分组，每组内单独排
 chk "类型列已恢复（表头与数据行都有）" "grep -q 'fm-col-type' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'fm-item-type' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "类型列标题不可点击排序"         "grep -qF \"E('div', { 'class': 'fm-col-type' }, _('Type'))\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "类型列位于名称与大小之间"       "awk '/fm-col-name/{a=NR} /fm-col-type/{b=NR} /fm-col-size/{c=NR} END{exit !(a<b && b<c)}' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "具体类型分类存在（脚本/图片/视频/音频/配置/程序）" "grep -q 'TYPE_SCRIPT_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_IMAGE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_AUDIO_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_CONFIG_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_PROGRAM_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "类型图标映射存在"               "grep -q \"icon: 'script'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"icon: 'image'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'file_type_info(item).icon' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+for icon in script image video audio pdf archive package config text device program file; do
+  chk "图标文件 $icon.svg 存在" "[ -f '$APP/htdocs/luci-static/resources/file/icons/$icon.svg' ]"
+done
 chk "文件类型函数仍用于排序分组且含压缩包分类" "grep -q 'function file_type_info' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_ARCHIVE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "所有排序按类型分组后再组内排序" "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q '每组单独排序' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "符号链接排在文件之后"           "grep -q \"'zz:link'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
@@ -90,7 +96,7 @@ chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > 
 chk "表头修改时间列居中（与数据一致）" "awk '/\\.fm-detail-header > div\\.fm-col-mtime \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
 chk "表头修改时间可点击排序"         "grep -q \"sort_header(_('Modified'), 'mtime')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "按修改时间排序逻辑存在"         "grep -q \"key === 'mtime'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "六列网格（类型列已恢复）"       "grep -q '6 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间 | 类型' '$CSS'"
+chk "六列网格（类型在名称与大小之间）" "grep -q '6 列：名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间' '$CSS'"
 chk "数据行去掉左右透明边框以对齐网格" "awk '/\\.fm-view-details \\.fm-item \\{/,/\\}/' '$CSS' | grep -q 'border-left: 0'"
 chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "无 dom.content 调用"         "! grep -q 'dom\\.content' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
