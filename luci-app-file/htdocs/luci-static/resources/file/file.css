@@ -542,22 +542,24 @@
 }
 
 /*
- * 名称 | 大小 | 权限 | 所有者/组 | 修改时间
- * 名称、所有者/组、修改时间左对齐；大小、权限居中（表头与数据都居中）；
+ * 名称 | 大小 | 权限 | 所有者/组 | 修改时间 | 类型
+ * 名称左对齐（对齐名称文字）；大小、权限、修改时间居中（表头与数据都居中）；
+ * 所有者/组左对齐；类型列仅显示说明文字、不参与排序（列标题本身不可点击）。
  * 大小/权限用等宽字体保证每行字符位置一致；
  * 所有者/组给固定窄列，名字过长省略。
  */
 .fm-detail-header,
 .fm-view-details .fm-item {
     /*
-     * 5 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间（类型列已按用户要求撤回）
+     * 6 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间 | 类型（类型列已恢复，仅展示不排序）
      */
     grid-template-columns:
-        minmax(180px, 2.2fr)  /* 名称 */
-        minmax(72px, .55fr)   /* 大小 */
-        minmax(120px, .95fr)  /* 权限：固定 10 字宽（drwxr-xr-x） */
-        minmax(120px, .85fr)  /* 所有者/组 */
-        minmax(130px, 1fr);   /* 修改时间 */
+        minmax(160px, 1.8fr)  /* 名称 */
+        minmax(72px, .5fr)    /* 大小 */
+        minmax(168px, 1.25fr) /* 权限：drwxr-xr-x[0755] 共 16 字宽 */
+        minmax(110px, .75fr)  /* 所有者/组 */
+        minmax(130px, .9fr)   /* 修改时间 */
+        minmax(80px, .65fr);  /* 类型：仅说明，不可排序 */
     align-items: center;
     /*
      * gap 必须一致，否则表头列与数据列位置错开（表头原先没设 gap 用了 0，
@@ -568,19 +570,30 @@
 }
 
 /*
- * 数据列对齐：大小、权限居中（用户要求）；名称、所有者/组、修改时间左对齐。
+ * 数据列对齐：大小、权限、修改时间居中（用户要求）；名称、所有者/组左对齐。
  * 表头列名与下方数据采用同一对齐方式，列名才会落在数据正上方。
  */
 .fm-item-size,
 .fm-item-mode,
+.fm-item-mtime,
 .fm-col-size,
-.fm-col-mode {
+.fm-col-mode,
+.fm-col-mtime {
     text-align: center;
 }
 
 /*
+ * 类型列是纯说明文字，不参与排序：表头与数据都左对齐（并保持列内边距一致），
+ * 避免看起来像可点击的排序按钮。
+ */
+.fm-item-type,
+.fm-col-type {
+    text-align: left;
+}
+
+/*
  * 大小与权限两列用等宽字体 + tabular-nums。
- * 权限列尤其重要：改为 ls -l 风格的 10 字符后，等宽字体保证每行字符位置一致，
+ * 权限列尤其重要：改为 ls -l 风格 10 字符 + [4位八进制] 后，等宽字体保证每行字符位置一致，
  * 居中时左右沿也对得齐。
  */
 .fm-item-size,
@@ -2213,19 +2226,20 @@
 
 /*
  * 表头排序按钮占满列宽，并与对应数据列采用同一对齐方式：
- * 名称左对齐（与名称文字同左沿）、大小居中（与数值列同对齐）。
+ * 名称左对齐（与名称文字同左沿）、大小与修改时间居中（与数据列同对齐）。
  * 排序箭头是按钮内容的一部分，会随标题一起居中。
+ * 类型列没有排序按钮，是纯文本说明。
  */
 .fm-detail-header .fm-sort-button {
     width: 100%;
 }
 
-.fm-detail-header > div.fm-col-name .fm-sort-button,
-.fm-detail-header > div.fm-col-mtime .fm-sort-button {
+.fm-detail-header > div.fm-col-name .fm-sort-button {
     justify-content: flex-start;
 }
 
-.fm-detail-header > div.fm-col-size .fm-sort-button {
+.fm-detail-header > div.fm-col-size .fm-sort-button,
+.fm-detail-header > div.fm-col-mtime .fm-sort-button {
     justify-content: center;
 }
 

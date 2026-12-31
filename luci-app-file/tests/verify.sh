@@ -72,22 +72,25 @@ chk "require 只有内置模块"        "! grep -q \"'require dom'\" '$APP/htdoc
 chk "require file.file 已移除"    "! grep -q \"require file\\.file\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "全部 RPC 走 filemgmt 对象"   "! grep -qE \"object: '[^']*'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' | true; [ \"\$(grep -c \"method:\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 11 ]"
 chk "图标路径按 L.resource 拼接"  "grep -q \"L.resource(ICON_DIR\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-# 权限显示改为 ls -l 风格 10 字符（类型位 + rwxrwxrwx + setuid/setgid/sticky）
+# 权限显示改为 ls -l 风格 10 字符（类型位 + rwxrwxrwx + setuid/setgid/sticky）+ [4位八进制]
 chk "权限用 ls -l 风格（含 s/S/t/T 特殊位）" "grep -q \"special_index === 's'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"type_char + rwx\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "权限后附 [4位八进制] 数值"       "grep -q \"+ '\\[' + digits + '\\]'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "后端 mode 返回 4 位八进制（保留特殊位）" "grep -q \"sprintf('%04o', mode & 0o7777)\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
-# 类型列已撤回；排序仍同类型分组，但符号链接排在所有文件之后
-chk "类型列已撤回（无 fm-col-type）" "! grep -q 'fm-col-type' '$APP/htdocs/luci-static/resources/view/file/overview.js' && ! grep -q 'fm-item-type' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+# 类型列已恢复（仅说明文字、不可排序）；所有排序先按类型分组，每组内单独排
+chk "类型列已恢复（表头与数据行都有）" "grep -q 'fm-col-type' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'fm-item-type' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "类型列标题不可点击排序"         "grep -qF \"E('div', { 'class': 'fm-col-type' }, _('Type'))\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "文件类型函数仍用于排序分组且含压缩包分类" "grep -q 'function file_type_info' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_ARCHIVE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "同类型聚在一起排序"             "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "所有排序按类型分组后再组内排序" "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q '每组单独排序' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "符号链接排在文件之后"           "grep -q \"'zz:link'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-# 名称列标题对齐名称文字；表头对齐方式与数据列一致（大小/权限居中，数据也居中）
+# 名称列标题对齐名称文字；表头对齐方式与数据列一致（大小/权限/修改时间居中）
 chk "名称列表头对齐名称文字"         "awk '/\\.fm-detail-header > div\\.fm-col-name \\{/,/\\}/' '$CSS' | grep -q 'padding-left: 43px'"
 chk "数据大小/权限列居中"            "awk '/\\.fm-item-size,/,/\\}/' '$CSS' | grep -q 'text-align: center'"
-chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > div\\.fm-col-size \\.fm-sort-button \\{/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
+chk "数据修改时间列居中"             "grep -q '\\.fm-item-mtime,' '$CSS'"
+chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > div\\.fm-col-size \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
+chk "表头修改时间列居中（与数据一致）" "awk '/\\.fm-detail-header > div\\.fm-col-mtime \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
 chk "表头修改时间可点击排序"         "grep -q \"sort_header(_('Modified'), 'mtime')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "按修改时间排序逻辑存在"         "grep -q \"key === 'mtime'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "按大小排序文件夹排到末尾"       "grep -q \"return a_dir ? 1 : -1\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "五列网格（类型列已撤回）"       "grep -q '5 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间' '$CSS'"
+chk "六列网格（类型列已恢复）"       "grep -q '6 列：名称 | 大小 | 权限 | 所有者/组 | 修改时间 | 类型' '$CSS'"
 chk "数据行去掉左右透明边框以对齐网格" "awk '/\\.fm-view-details \\.fm-item \\{/,/\\}/' '$CSS' | grep -q 'border-left: 0'"
 chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "无 dom.content 调用"         "! grep -q 'dom\\.content' '$APP/htdocs/luci-static/resources/view/file/overview.js'"

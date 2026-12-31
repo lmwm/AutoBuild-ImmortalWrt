@@ -189,13 +189,13 @@ function base_of(path) {
 }
 
 /*
- * 权限显示：与 ls -l 一致，10 个字符 = 类型位 + 9 位 rwxrwxrwx。
- *   drwxr-xr-x  目录
- *   -rwxr-xr-x  普通文件
- *   lrwxrwxrwx  符号链接
- *   crw-rw-rw-  字符设备 / brw------- 块设备 / prw------- FIFO / srw------- socket
+ * 权限显示：与 ls -l 一致，10 个字符 = 类型位 + 9 位 rwxrwxrwx，后面方括号附 4 位八进制数值权限。
+ *   drwxr-xr-x[0755]  目录
+ *   -rwxr-xr-x[0755]  普通文件
+ *   lrwxrwxrwx[0777]  符号链接
+ *   crw-rw-rw-[0666]  字符设备 / brw-------[0600] 块设备 / prw-------[0600] FIFO / srw-------[0600] socket
  * 特殊位：setuid → 属主 x 位为 s/S，setgid → 属组 x 位为 s/S，sticky → 其他 x 位为 t/T。
- * 后端 mode 是 4 位八进制（含 0o7000 特殊位段）；3 位旧数据也兼容（按 0755 处理）。
+ * 后端 mode 是 4 位八进制（含 0o7000 特殊位段）；3 位旧数据也兼容（补前导 0 统一成 4 位）。
  * 调用方传 item 可拿到 is_link/special/type 决定类型位；只传 mode 字符串时按普通文件处理。
  */
 function format_mode(modeOrItem) {
@@ -241,7 +241,7 @@ function format_mode(modeOrItem) {
 	var setgid = (special & 2) ? 1 : 0;
 	var sticky = (special & 1) ? 1 : 0;
 
-	return type_char + rwx(owner, setuid, 's') + rwx(group, setgid, 's') + rwx(other, sticky, 't');
+	return type_char + rwx(owner, setuid, 's') + rwx(group, setgid, 's') + rwx(other, sticky, 't') + '[' + digits + ']';
 }
 
 function format_size(bytes) {
@@ -276,10 +276,10 @@ var TYPE_ARCHIVE_EXTS = {
 };
 
 /*
- * 文件类型：仅内部用于排序分组（类型列已按用户要求撤回）。
+ * 文件类型：用于「类型」列显示与排序分组（类型列已恢复，不可排序）。
  * 键以「序号:名称」开头，保证分组顺序稳定：文件夹 → 特殊设备 → 文本/图片/视频/PDF →
  * 压缩包 → 软件包 → 其他带扩展名的文件（按大写扩展名）→ 无扩展名文件 → 符号链接。
- * 符号链接排在所有文件之后（用户要求默认排序里链接在文件后面）。
+ * 符号链接排在所有文件之后（用户要求链接在文件后面）。
  * 带扩展名但预览分类未知的文件显示成「EXT 文件」，例如 SH 文件、BIN 文件。
  */
 function file_type_info(item) {
@@ -316,52 +316,40 @@ function file_type_info(item) {
 }
 
 /*
- * 排序：
- *   by name（默认）：文件夹在前 → 文件按类型分组（同类聚在一起）→ 符号链接最后；
- *                   组内按名称不分大小写字典序。
- *   by size：不按类型分组、文件夹不再固定压在最前（用户要求优化文件夹干扰）——
- *            所有文件严格按字节数排，文件夹没有可比的显示大小（显示 '-'），统一排到末尾。
- *   by mtime：所有条目按修改时间排序（文件夹也有修改时间，正常参与），同时间按名称。
+ * 排序：所有排序都先按类型分组（类型组顺序固定：文件夹 → 各文件类型 → 符号链接），
+ * 每个类型内部再单独按所选字段排序，不同类型不混在一起（用户要求）。
+ *   by name：组内按名称不分大小写字典序。
+ *   by size：组内按字节数比较（文件夹没有可比的显示大小，统一为 0，组内退化为按名称）。
+ *   by mtime：组内按修改时间比较。
  * 同值时统一再按名称升序，保证顺序稳定。
  */
 function compare_items(a, b, key, dir) {
-	var a_dir = !a.is_link && a.type === 'directory';
-	var b_dir = !b.is_link && b.type === 'directory';
+	var ta = file_type_info(a).key;
+	var tb = file_type_info(b).key;
 	var an = String(a.name || '').toLowerCase();
 	var bn = String(b.name || '').toLowerCase();
 
-	if (key === 'size') {
-		/* 文件夹排到末尾，文件按真实大小比较 */
-		if (a_dir !== b_dir)
-			return a_dir ? 1 : -1;
-		var av = a_dir ? 0 : Number(a.size || 0);
-		var bv = b_dir ? 0 : Number(b.size || 0);
-		var size_cmp = av - bv;
-		if (size_cmp === 0)
-			size_cmp = an < bn ? -1 : (an > bn ? 1 : 0);
-		return size_cmp * dir;
-	}
-
-	if (key === 'mtime') {
-		var am = Number(a.mtime || 0);
-		var bm = Number(b.mtime || 0);
-		var time_cmp = am - bm;
-		if (time_cmp === 0)
-			time_cmp = an < bn ? -1 : (an > bn ? 1 : 0);
-		return time_cmp * dir;
-	}
-
-	/* 默认按名称：文件夹 → 同类型文件 → 符号链接 */
-	var ta = file_type_info(a).key;
-	var tb = file_type_info(b).key;
-
-	if (a_dir !== b_dir)
-		return a_dir ? -1 : 1;
-
+	/* 先按类型分组，每组单独排序：类型组顺序不随升降序翻转 */
 	if (ta !== tb)
 		return ta < tb ? -1 : 1;
 
-	return (an < bn ? -1 : (an > bn ? 1 : 0)) * dir;
+	var cmp = 0;
+
+	if (key === 'size') {
+		var a_dir = !a.is_link && a.type === 'directory';
+		var b_dir = !b.is_link && b.type === 'directory';
+		var av = a_dir ? 0 : Number(a.size || 0);
+		var bv = b_dir ? 0 : Number(b.size || 0);
+		cmp = av - bv;
+	}
+	else if (key === 'mtime') {
+		cmp = Number(a.mtime || 0) - Number(b.mtime || 0);
+	}
+
+	if (cmp === 0)
+		cmp = an < bn ? -1 : (an > bn ? 1 : 0);
+
+	return cmp * dir;
 }
 
 /* ---------------- 视图 ---------------- */
@@ -410,8 +398,9 @@ return view.extend({
 				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
 				item.display_mode = format_mode(item);
 				item.display_mtime = format_time(item.mtime);
-				/* 仅内部用于排序分组，不再有类型列 */
-				item.type_key = file_type_info(item).key;
+				var type_info = file_type_info(item);
+				item.display_type = type_info.label;
+				item.type_key = type_info.key;
 				/*
 				 * 所有者与组合成一列（用户要求），用 / 分隔：root/root、nobody/nogroup。
 				 * 任一侧缺失用 '-' 占位，保证列内容宽度稳定。
@@ -498,7 +487,8 @@ return view.extend({
 			E('div', { 'class': 'fm-col-size' }, sort_header(_('Size'), 'size')),
 			E('div', { 'class': 'fm-col-mode' }, _('Permissions')),
 			E('div', { 'class': 'fm-col-owner' }, _('File owner') + '/' + _('Group')),
-			E('div', { 'class': 'fm-col-mtime' }, sort_header(_('Modified'), 'mtime'))
+			E('div', { 'class': 'fm-col-mtime' }, sort_header(_('Modified'), 'mtime')),
+			E('div', { 'class': 'fm-col-type' }, _('Type'))
 		]));
 
 		var grid = E('div', { 'class': 'fm-grid fm-view-details' });
@@ -617,7 +607,8 @@ return view.extend({
 				[ item.display_size, 'fm-item-size' ],
 				[ item.display_mode, 'fm-item-mode' ],
 				[ item.display_owner_group, 'fm-item-owner' ],
-				[ item.display_mtime, 'fm-item-mtime' ]
+				[ item.display_mtime, 'fm-item-mtime' ],
+				[ item.display_type, 'fm-item-type' ]
 			].forEach(function (col) {
 				node.appendChild(E('div', { 'class': 'fm-item-column ' + col[1] }, col[0]));
 			});
