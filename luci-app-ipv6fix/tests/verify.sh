@@ -102,4 +102,30 @@ if grep -q 'out_state' "$TEMPLATE"; then
 	echo "[ERROR] out_state should not be referenced in template"; exit 1
 fi
 
+# Argon 主题会给全局 h2/h3 套卡片外观（背景/圆角/阴影/内边距，h3 还带 width:100%）。
+# 插件卡片标题必须显式重置这些属性，否则每个标题会再叠出一个空白卡片边框。
+for prop in 'background: transparent' 'border: 0' 'border-radius: 0' 'box-shadow: none' 'padding: 0' 'width: auto'; do
+	grep -qF "$prop" "$TEMPLATE" \
+		|| { echo "[ERROR] card heading reset missing: $prop"; exit 1; }
+done
+# 深色模式必须走 Argon 的 data-argon-mode 标记，旧 data-darkmode 选择器从未生效
+if grep -q 'data-darkmode' "$TEMPLATE"; then
+	echo "[ERROR] obsolete data-darkmode selector should be removed"; exit 1
+fi
+# 颜色必须取自 Argon token（var(--...)），不得再写死十六进制色值（var() 兜底除外）
+if grep -nE '(^|[^-])(background|border|color):[^;]*#[0-9a-fA-F]{3,6}' "$TEMPLATE" \
+	| grep -vE 'var\(' | grep -q .; then
+	echo "[ERROR] hard-coded colors found outside var() fallbacks"; exit 1
+fi
+
+# 日志只允许落在内存文件系统 /tmp 下（tmpfs），不得配置闪存路径
+grep -qF 'LOG_FILE=/tmp/log/ipv6fix.log' "$APP/root/usr/sbin/ipv6fix" \
+	|| { echo "[ERROR] default log path must be /tmp/log/ipv6fix.log"; exit 1; }
+grep -q '/tmp/?' "$APP/root/usr/sbin/ipv6fix" \
+	|| { echo "[ERROR] log_file guard for /tmp missing"; exit 1; }
+grep -q '*) LOG_FILE=/tmp/log/ipv6fix.log ;;' "$APP/root/usr/sbin/ipv6fix" \
+	|| { echo "[ERROR] non-tmpfs log_file must fall back to /tmp/log/ipv6fix.log"; exit 1; }
+grep -q "/tmp/log/ipv6fix.log" "$APP/root/etc/config/ipv6fix" \
+	|| { echo "[ERROR] default config log_file must be in /tmp"; exit 1; }
+
 echo "[OK] luci-app-ipv6fix static checks passed"

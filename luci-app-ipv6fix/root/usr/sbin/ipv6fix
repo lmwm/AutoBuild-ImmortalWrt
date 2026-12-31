@@ -29,8 +29,14 @@ get_opt() {
 	uci -q get "$CONF.$SECTION.$1" 2>/dev/null
 }
 
+# 日志只允许落在内存文件系统 /tmp 下（tmpfs，重启即清），
+# 防止 log_file 配成闪存路径时持续写 overlay 磨损闪存。
+# 不做 realpath/readlink 跟随：符号链接本身仍在 /tmp，不会写穿到闪存。
 LOG_FILE=$(get_opt log_file)
-[ -n "$LOG_FILE" ] || LOG_FILE=/tmp/log/ipv6fix.log
+case "$LOG_FILE" in
+	/tmp/?*) ;;
+	*) LOG_FILE=/tmp/log/ipv6fix.log ;;
+esac
 mkdir -p "${LOG_FILE%/*}" 2>/dev/null
 
 # 日志占用控制：单文件上限与保留副本数（0 = 完全不写日志）

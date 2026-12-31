@@ -1,25 +1,56 @@
 <%+header%>
 
 <style>
+/*
+ * 配色全部取自 Argon 主题 token（3.x 在 :root / :root[data-argon-mode="dark"] /
+ * prefers-color-scheme 成组定义），明暗自动随主题切换；var() 的第二参数只是兜底。
+ */
 .ipv6fix-page {
+	--ip6-panel: var(--surface-color, #fff);
+	--ip6-border: var(--border-color, #dfe6ee);
+	--ip6-border-soft: var(--border-muted, #e5ebf1);
+	--ip6-inset: var(--surface-inset, #f7f9fb);
+	--ip6-contrast: var(--surface-contrast, #eef3f8);
+	--ip6-text: var(--text-strong, #17212b);
+	--ip6-body: var(--text-color, #344353);
+	--ip6-muted: var(--text-color, #667483);
+	--ip6-accent: var(--focus-ring, #2878d4);
+	--ip6-ok: var(--strength-strong-text, #166534);
+	--ip6-warn: var(--strength-medium-text, #805600);
+	--ip6-bad: var(--strength-weak-text, #b42318);
+	box-sizing: border-box;
 	max-width: 1100px;
 	margin: 0 auto;
 	padding: 4px 0 24px;
 }
 
 .ipv6fix-card {
-	background: #fff;
-	border: 1px solid #dfe6ee;
-	border-radius: 10px;
-	box-shadow: 0 8px 24px rgba(36, 60, 86, .06);
+	background: var(--ip6-panel);
+	border: 1px solid var(--ip6-border);
+	border-radius: var(--radius-card, 10px);
+	box-shadow: var(--section-shadow, 0 8px 24px rgba(36, 60, 86, .06));
 	margin-bottom: 16px;
 	padding: 18px 20px;
 }
 
+/*
+ * Argon base.css 给所有 h2/h3 套了卡片样式（背景、圆角、内边距、阴影，h3 还有
+ * width:100%）。插件卡片的标题必须把这些属性重置掉，否则每个标题都会再叠出
+ * 一个空白卡片边框，并把卡片撑高。
+ */
 .ipv6fix-card h2,
 .ipv6fix-card h3 {
-	color: #17212b;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	color: var(--ip6-text);
+	display: block;
+	font-weight: 600;
+	line-height: 1.4;
 	margin: 0 0 12px;
+	padding: 0;
+	width: auto;
 }
 
 .ipv6fix-card h2 {
@@ -31,7 +62,7 @@
 }
 
 .ipv6fix-hint {
-	color: #667483;
+	color: var(--ip6-muted);
 	font-size: 13px;
 	line-height: 1.6;
 	margin: 0;
@@ -46,12 +77,12 @@
 }
 
 .ipv6fix-msg {
-	color: #2878d4;
+	color: var(--ip6-accent);
 	font-size: 13px;
 }
 
 .ipv6fix-msg.error {
-	color: #c33b3b;
+	color: var(--ip6-bad);
 }
 
 /* 顶部标签复用 LuCI 标准 .cbi-tabmenu（与接口页一致） */
@@ -72,7 +103,7 @@
 }
 
 .ipv6fix-label {
-	color: #667483;
+	color: var(--ip6-muted);
 }
 
 .ipv6fix-value {
@@ -88,13 +119,13 @@
 }
 
 .ipv6fix-badge.ok {
-	background: #e4f6eb;
-	color: #1c7c45;
+	background: color-mix(in srgb, var(--success, #2dce89) 16%, transparent);
+	color: var(--ip6-ok);
 }
 
 .ipv6fix-badge.bad {
-	background: #fdeaea;
-	color: #b23030;
+	background: color-mix(in srgb, var(--danger, #f5365c) 16%, transparent);
+	color: var(--ip6-bad);
 }
 
 .ipv6fix-form {
@@ -119,10 +150,10 @@
 }
 
 .ipv6fix-pre {
-	background: #f7f9fb;
-	border: 1px solid #e5ebf1;
+	background: var(--ip6-inset);
+	border: 1px solid var(--ip6-border-soft);
 	border-radius: 6px;
-	color: #344353;
+	color: var(--ip6-body);
 	font-size: 12px;
 	line-height: 1.55;
 	margin: 0;
@@ -146,15 +177,15 @@
 
 .ipv6fix-table th,
 .ipv6fix-table td {
-	border-bottom: 1px solid #e5ebf1;
+	border-bottom: 1px solid var(--ip6-border-soft);
 	padding: 9px 8px;
 	text-align: left;
 	vertical-align: top;
 }
 
 .ipv6fix-table th {
-	background: #f7f9fb;
-	color: #667483;
+	background: var(--ip6-inset);
+	color: var(--ip6-muted);
 	font-weight: 600;
 }
 
@@ -162,20 +193,26 @@
 	word-break: break-all;
 }
 
+/* 一个设备可能有多个全球 IPv6 地址（隐私/临时地址），逐条分行显示比逗号拼接好读 */
+.ipv6fix-addr {
+	display: block;
+	line-height: 1.5;
+}
+
 .ipv6fix-state-ok {
-	color: #1c7c45;
+	color: var(--ip6-ok);
 	font-weight: 600;
 }
 
 .ipv6fix-state-off {
-	color: #a66a16;
+	color: var(--ip6-warn);
 }
 
 .ipv6fix-warning {
-	background: #fff5e5;
-	border: 1px solid #f2d39b;
+	background: color-mix(in srgb, var(--warning, #fb6340) 14%, transparent);
+	border: 1px solid color-mix(in srgb, var(--warning, #fb6340) 45%, transparent);
 	border-radius: 6px;
-	color: #8a5a16;
+	color: var(--ip6-warn);
 	display: none;
 	font-size: 13px;
 	line-height: 1.6;
@@ -188,8 +225,8 @@
 }
 
 .ipv6fix-details {
-	background: #f7f9fb;
-	border: 1px solid #e5ebf1;
+	background: var(--ip6-inset);
+	border: 1px solid var(--ip6-border-soft);
 	border-radius: 6px;
 	font-size: 13px;
 	line-height: 1.6;
@@ -198,13 +235,13 @@
 }
 
 .ipv6fix-details summary {
-	color: #2878d4;
+	color: var(--ip6-accent);
 	cursor: pointer;
 	font-weight: 600;
 }
 
 .ipv6fix-details-body {
-	color: #344353;
+	color: var(--ip6-body);
 	margin-top: 8px;
 }
 
@@ -213,54 +250,9 @@
 }
 
 .ipv6fix-details-body code {
-	background: #eef3f8;
+	background: var(--ip6-contrast);
 	border-radius: 4px;
 	padding: 0 4px;
-}
-
-[data-darkmode="true"] .ipv6fix-details {
-	background: #111820;
-	border-color: #344353;
-}
-
-[data-darkmode="true"] .ipv6fix-details-body {
-	color: #dce8f5;
-}
-
-[data-darkmode="true"] .ipv6fix-details-body code {
-	background: #243242;
-}
-
-[data-darkmode="true"] .ipv6fix-card {
-	background: #18212b;
-	border-color: #344353;
-	box-shadow: none;
-}
-
-[data-darkmode="true"] .ipv6fix-card h2,
-[data-darkmode="true"] .ipv6fix-card h3 {
-	color: #edf4fb;
-}
-
-[data-darkmode="true"] .ipv6fix-label,
-[data-darkmode="true"] .ipv6fix-hint {
-	color: #9eb0c1;
-}
-
-[data-darkmode="true"] .ipv6fix-pre {
-	background: #111820;
-	border-color: #344353;
-	color: #dce8f5;
-}
-
-[data-darkmode="true"] .ipv6fix-table th {
-	background: #111820;
-	color: #9eb0c1;
-}
-
-[data-darkmode="true"] .ipv6fix-table th,
-[data-darkmode="true"] .ipv6fix-table td {
-	border-color: #344353;
 }
 
 @media (max-width: 700px) {
@@ -378,7 +370,7 @@
 
 		<div class="ipv6fix-card">
 			<h3>最近日志</h3>
-			<p class="ipv6fix-hint">健康轮次不写日志；仅记录实际修复动作与状态翻转。</p>
+			<p class="ipv6fix-hint">日志只写在内存文件系统 /tmp 下（重启即清），不写闪存；健康轮次不写日志，仅记录实际修复动作与状态翻转。</p>
 			<pre id="log" class="ipv6fix-pre">-</pre>
 		</div>
 	</div>
@@ -662,7 +654,19 @@
 			var row = document.createElement('tr');
 			append_cell(row, device.name || '-');
 			append_cell(row, device.mac || '-');
-			append_cell(row, device.ipv6 || '未发现（设备可能离线）');
+			var addr_cell = document.createElement('td');
+			var raw = (device.ipv6 || '').trim();
+			if (!raw) {
+				addr_cell.textContent = '未发现（设备可能离线）';
+			} else {
+				raw.split(',').forEach(function (addr) {
+					var span = document.createElement('span');
+					span.className = 'ipv6fix-addr';
+					span.textContent = addr.trim();
+					addr_cell.appendChild(span);
+				});
+			}
+			row.appendChild(addr_cell);
 			append_cell(row, state_text(device.in_state),
 				device.in_state === '1' ? 'ipv6fix-state-ok' : 'ipv6fix-state-off');
 
