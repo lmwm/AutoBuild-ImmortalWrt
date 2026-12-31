@@ -74,6 +74,15 @@ chk "图标路径按 L.resource 拼接"  "grep -q \"L.resource(ICON_DIR\" '$APP/
 chk "权限格式用方括号"            "grep -q \"'\\[' + raw + '\\]'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "链接图标优先于目录判定"      "grep -q 'if (item.is_link)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "无 dom.content 调用"         "! grep -q 'dom\\.content' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+# 上级项「..」只应有一个单元格（.fm-item-main），不得再塞 5 个 '-' 列格
+chk "上级项不再塞占位列格"         "! grep -q \"'-', '-', '-', '-', '-'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+
+# Argon 主题会给全局 button/h2 套样式，插件必须显式重置，否则表头错位/标题变卡片
+CSS="$APP/htdocs/luci-static/resources/file/file.css"
+chk "排序按钮重置 Argon 的 button 高度" "awk '/\\.fm-sort-button \\{/,/\\}/' '$CSS' | grep -q 'height: auto'"
+chk "页头标题重置 Argon 的 h2 卡片样式"   "awk '/\\.fm-page > h2 \\{/,/\\}/' '$CSS' | grep -q 'box-shadow: none'"
+chk "首列左侧留白避让选中竖条"           "grep -q 'padding-left: 10px' '$CSS'"
+chk "上级项横跨整行（不折出多余行）"       "grep -q 'grid-column: 1 / -1' '$CSS'"
 
 echo "== [5/5] 图标与翻译 =="
 ICON_DIR="$APP/htdocs/luci-static/resources/file/icons"

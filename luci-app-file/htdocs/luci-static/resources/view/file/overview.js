@@ -443,12 +443,6 @@ return view.extend({
 			])
 		]);
 
-		if (is_details) {
-			[ '-', '-', '-', '-', '-' ].forEach(function (val) {
-				node.appendChild(E('div', { 'class': 'fm-item-column' }, val));
-			});
-		}
-
 		function go() { self.refresh(self.__state.parent); }
 
 		node.addEventListener('click', function () {
