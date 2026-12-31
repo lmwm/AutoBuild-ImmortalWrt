@@ -165,7 +165,7 @@ install_openclash_core() {
 install_openclash_core
 
 # 1.4) 本地 LuCI 应用：仓库根目录自带完整源码（标准 luci.mk 包），直接复制到 package/app
-#   luci-app-file（Makefile + ucode/ + htdocs/ + po/ + root/）
+#   luci-app-file（Makefile + htdocs/ + po/ + root/，后端在 root/usr/share/rpcd/ucode/）
 #   luci-app-ipv6fix（Makefile + luasrc/ + root/）
 #   构建时不再克隆上游、也不打补丁；旧别名 luci-app-harbor-file 一并清理。
 install_local_luci_app luci-app-file "$REPO_ROOT/luci-app-file" "root/usr/share/rpcd/ucode/filemgmt.uc" "luci-app-harbor-file"
