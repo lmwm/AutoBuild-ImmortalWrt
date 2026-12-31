@@ -83,6 +83,12 @@ chk "排序按钮重置 Argon 的 button 高度" "awk '/\\.fm-sort-button \\{/,/
 chk "页头标题重置 Argon 的 h2 卡片样式"   "awk '/\\.fm-page > h2 \\{/,/\\}/' '$CSS' | grep -q 'box-shadow: none'"
 chk "首列左侧留白避让选中竖条"           "grep -q 'padding-left: 10px' '$CSS'"
 chk "上级项横跨整行（不折出多余行）"       "grep -q 'grid-column: 1 / -1' '$CSS'"
+# 表头滚动时固定：sticky + 父级固定高度让 #fm_content 成为滚动容器
+chk "表头 sticky 固定在滚动区顶部"         "awk '/\\.fm-detail-header \\{/,/\\}/' '$CSS' | grep -q 'position: sticky'"
+chk "内容区自己成为滚动容器（父级固定高度）" "awk '/\\.fm-page \\{/,/\\}/' '$CSS' | grep -q 'height: calc(100vh'"
+# 样式必须走 no-store 拉取后注入，否则浏览器会命中旧缓存 CSS
+chk "样式表用 no-store 拉取注入"           "grep -q \"cache: 'no-store'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "样式表 URL 带防缓存参数"              "grep -q \"file.css') + '?v='\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 
 echo "== [5/5] 图标与翻译 =="
 ICON_DIR="$APP/htdocs/luci-static/resources/file/icons"

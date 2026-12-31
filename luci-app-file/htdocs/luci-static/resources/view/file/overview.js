@@ -1112,16 +1112,38 @@ return view.extend({
 
 	/* ---------------- 页面骨架 ---------------- */
 
-	/* 样式表只插一次；LuCI 的 require 会把 file.file 当成 JS 模块，所以直接用 <link> */
+	/*
+	 * 样式表只插一次；LuCI 的 require 会把 file.file 当成 JS 模块，所以只能手动加载。
+	 *
+	 * 不能直接用 <link href="file/file.css">：uhttpd 对静态文件不发 Cache-Control，
+	 * 而 Last-Modified 是镜像构建时间，换 apk 不会改变它；URL 里又没有版本参数，
+	 * 浏览器会一直命中旧缓存的 file.css，导致新 JS 配旧 CSS（表头错位、选中竖条压图标）。
+	 * 这里用 no-store 取回最新 CSS 文本再注入 <style>，确保与当前 JS 同版本生效。
+	 */
 	ensure_stylesheet: function () {
 		if (document.getElementById('fm-stylesheet'))
 			return;
 
-		var link = document.createElement('link');
-		link.id = 'fm-stylesheet';
-		link.rel = 'stylesheet';
-		link.href = L.resource('file/file.css');
-		document.head.appendChild(link);
+		var style = document.createElement('style');
+		style.id = 'fm-stylesheet';
+		document.head.appendChild(style);
+
+		fetch(L.resource('file/file.css') + '?v=' + Date.now(), { cache: 'no-store' })
+			.then(function (response) {
+				if (!response.ok)
+					throw new Error('stylesheet ' + response.status);
+				return response.text();
+			})
+			.then(function (css) {
+				style.textContent = css;
+			})
+			.catch(function () {
+				/* 取不到时退回普通 <link>，至少不阻塞页面 */
+				var link = document.createElement('link');
+				link.rel = 'stylesheet';
+				link.href = L.resource('file/file.css');
+				document.head.appendChild(link);
+			});
 	},
 
 	render: function () {

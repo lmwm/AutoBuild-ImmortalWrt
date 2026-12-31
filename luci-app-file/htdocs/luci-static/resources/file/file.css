@@ -32,7 +32,17 @@
     --fm-danger-solid: #c73850;
     --fm-success: var(--success, #2dce89);
     --fm-warning: var(--warning, #fb6340);
-    min-height: 680px;
+    /*
+     * 固定为视口内的高度（页面顶部导航 58px + 底部页脚与内边距约 52px）。
+     * 这样 #fm_content 才会获得有限高度并成为自己的滚动容器，
+     * 表头 position: sticky 才能固定在滚动区顶部不被滚走。
+     * 列表很短时卡片也不会缩成一小条。
+     */
+    height: calc(100vh - 110px);
+    min-height: 420px;
+    max-height: calc(100vh - 110px);
+    display: flex;
+    flex-direction: column;
     border: 1px solid var(--fm-border);
     border-radius: var(--radius-card, 0.75rem);
     overflow: hidden;
@@ -222,7 +232,12 @@
 
 .fm-content {
     min-height: 0;
-    padding: 22px 24px 30px;
+    /*
+     * 上边距放到 .fm-detail-header 内部（表头自身 padding），不要留在滚动区的
+     * padding-top 里：否则 sticky 表头只能贴到 padding 内缘，滚动后的行会从表头
+     * 上方露出来。
+     */
+    padding: 0 24px 30px;
     flex: 1;
     overflow: auto;
 }
@@ -614,7 +629,17 @@
 }
 
 .fm-detail-header {
-    padding: 8px 0;
+    /*
+     * 固定在内容滚动区顶部：列表很长（如 /usr/bin 九十多项）时，
+     * 向下滚动后列名仍停在可视区顶部，不会滚出视野。
+     * sticky 相对最近的滚动祖先 #fm_content 生效；z-index 盖住下方的行。
+     */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--fm-panel);
+    /* 上内边距补回原先 .fm-content 的 padding-top（22px），视觉位置不变 */
+    padding: 22px 0 8px;
     border-bottom: 1px solid var(--fm-border);
     color: var(--fm-muted);
     font-size: 12px;
@@ -1996,7 +2021,11 @@
     }
 
     .fm-content {
-        padding: 18px 12px 24px;
+        padding: 0 12px 24px;
+    }
+
+    .fm-detail-header {
+        padding: 18px 0 8px;
     }
 
     .fm-status {
