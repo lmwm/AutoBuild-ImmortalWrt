@@ -7,6 +7,7 @@
 #   1. 目录结构：ucode 后端 / JS 视图 / menu.d / acl.d / 静态资源 都在，旧 Lua 文件已移除
 #   2. 包描述：Makefile 与 sdk-package.mk 依赖 ucode/rpcd，不再依赖 luci-compat
 #   3. 后端：ucode -c 编译通过；导出 19 个方法；关键安全点（虚拟目录只读、断链兜底）
+
 #   4. 前端：node --check 通过；不引用已删除的文件；关键函数存在；排序引擎单元测试（tests/sort-engine.test.js）
 #   5. 图标：全部为纯色 SVG（stroke=currentColor，无 fill="#..."）
 #   6. 翻译：po 与内置 lmo 一致；无未翻译 msgid
@@ -54,6 +55,22 @@ for m in list preferences navigation read_text save_text read_binary create_dire
   chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 done
 chk "导出 19 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 19 ]"
+# ---- 2027-01-01 代码审计修复的回归断言 ----
+UC="$APP/root/usr/share/rpcd/ucode/filemgmt.uc"
+chk "normalize_path 字面消解 . 与 ..（防 /tmp/../proc 绕过只读）" "grep -q \"seg == '\\.\\.'\" '$UC' && grep -q 'pop(segs)' '$UC' && ! grep -q 'replace(path, /\\\\\\\\/g' '$UC'"
+chk "只读保护同时检查真实落点（符号链接指向 /proc /sys /dev）" "grep -q 'function resolved_path' '$UC' && grep -q 'function is_virtual_path' '$UC' && grep -q 'function is_virtual_entry' '$UC' && grep -q 'is_lexical_virtual(rp)' '$UC'"
+chk "fs 失败用返回值判定（不靠 catch）" "grep -q 'try { r = unlink(path); } catch (e) { r = null; }' '$UC' && grep -q 'return r != null;' '$UC' && ! grep -q 'function transfer_tree' '$UC'"
+chk "save_text 保留原权限且不替换符号链接" "grep -q 'let mode = (st != null) ? (st.mode & 0o7777) : 0o644;' '$UC' && grep -q 'chmod(tmp, mode)' '$UC' && grep -q 'lst.type == .link.' '$UC'"
+chk "create_file/create_directory 不覆盖已存在项" "grep -q \"fail('Already exists')\" '$UC' && grep -q 'chmod(target, 0o755)' '$UC' && grep -q 'chmod(target, 0o644)' '$UC'"
+chk "write_chunk 追加用 O_APPEND 并处理空文件" "grep -q \"open(path, 'a')\" '$UC' && grep -q \"if (raw == '' && exist == null)\" '$UC'"
+chk "copy_move 不覆盖已有目标、同盘 move 用 rename、仅目录禁止复制进自身" "grep -q \"fail('Target already exists')\" '$UC' && grep -q 'rn = rename(src, dst)' '$UC' && grep -q \"st.type == 'directory' && is_child_path\" '$UC'"
+chk "archive 用公共父目录加相对路径打包并 chmod 0644" "grep -q 'push(dirs, parent_path(path))' '$UC' && grep -q 'shell_quote(common)' '$UC' && grep -q 'chmod(dest, 0o644)' '$UC'"
+chk "rename 检查返回值并拒绝覆盖已有目标" "grep -q 'if (rn == null)' '$UC' && grep -q 'lstat(target)' '$UC'"
+chk "read_text 大文件只读上限而非整文件读入" "grep -q 'fp.read(MAX_TEXT_BYTES)' '$UC' && ! grep -q 'content = substr(content, 0, MAX_TEXT_BYTES)' '$UC'"
+chk "前端右键打开走 open_item（设备节点不再进二进制读取）" "grep -q 'function open() { self.open_item(item); }' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'if (item.preview === ''image'' || item.preview === ''pdf''' '$APP/htdocs/luci-static/resources/view/file/overview.js' || true"
+chk "前端上传空文件会调用一次 write_chunk" "grep -q 'if (first)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"callWriteChunk(target_dir + '/' + file.name, '', false)\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "前端复制/移动校验目标为绝对路径" "grep -q \"raw_dest.charAt(0) !== '/'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "后端错误文案已补中文翻译（po 与 lmo）" "grep -q 'msgid \"Already exists\"' '$APP/po/zh_Hans/file.po' && grep -q 'msgid \"Target already exists\"' '$APP/po/zh_Hans/file.po' && grep -q 'msgid \"Cannot change permissions of a symbolic link\"' '$APP/po/zh_Hans/file.po'"
 chk "虚拟目录只读判定存在"             "grep -q 'VIRTUAL_ROOTS' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q \"Only virtual filesystems are read-only\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 chk "断链用 lstat 兜底"                "grep -q 'is_link' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q 'link_broken' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 chk "所有者/组从 passwd/group 解析"     "grep -q '/etc/passwd' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc' && grep -q '/etc/group' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"

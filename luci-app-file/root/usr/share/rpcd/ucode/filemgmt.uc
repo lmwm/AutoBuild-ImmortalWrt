@@ -55,36 +55,124 @@ function normalize_path(path) {
 	if (type(path) != 'string' || path == '')
 		return null;
 
-	let p = replace(path, /\\/g, '/');
-	p = replace(p, /\/+/g, '/');
+	if (index(path, '\x00') >= 0)
+		return null;
 
-	if (length(p) > 1)
-		p = replace(p, /\/+$/, '');
+	/*
+	 * 纯字面规范化：合并重复斜杠，去掉 '.'，按 POSIX 规则消解 '..'（越过根就停在根）。
+	 * 不做 realpath（不改符号链接）；反斜杠在 Linux 是合法文件名字符，不能当分隔符替换。
+	 * 之前不清除 '..'，导致 '/tmp/../proc/version' 这类路径绕过 VIRTUAL_ROOTS 检查。
+	 */
+	let segs = [];
+	for (let seg in split(path, '/')) {
+		if (seg == '' || seg == '.')
+			continue;
+		if (seg == '..') {
+			if (length(segs) > 0)
+				pop(segs);
+			continue;
+		}
+		push(segs, seg);
+	}
 
-	if (p == '' || p == '.')
-		return '/';
+	let out = '';
+	for (let seg in segs)
+		out += '/' + seg;
 
-	if (substr(p, 0, 1) != '/')
-		p = '/' + p;
-
-	return p;
+	return out == '' ? '/' : out;
 }
 
 function is_child_path(path, root) {
+	if (root == '/')
+		return path == '/' || index(path, '/') == 0;
 	return path == root || index(path, root + '/') == 0;
+}
+
+function is_lexical_virtual(p) {
+	for (let root in VIRTUAL_ROOTS) {
+		if (is_child_path(p, root))
+			return true;
+	}
+	return false;
+}
+
+/*
+ * 把路径解析成真实落点，用于只读保护：
+ *   - 已存在的路径直接 realpath（展开符号链接）；
+ *   - 不存在但父目录存在的路径（新建/上传/改名目标），用 realpath(父) + 末段；
+ *   - 都解析不了就退回规范化后的字面路径。
+ */
+function resolved_path(path) {
+	let p = normalize_path(path);
+	if (!p)
+		return null;
+
+	let rp = null;
+	try { rp = realpath(p); } catch (e) { rp = null; }
+	if (type(rp) == 'string' && rp != '')
+		return normalize_path(rp);
+
+	if (p != '/') {
+		let idx = rindex(p, '/');
+		let parent = idx <= 0 ? '/' : substr(p, 0, idx);
+		let base = substr(p, idx + 1);
+		let prp = null;
+		try { prp = realpath(parent); } catch (e) { prp = null; }
+		if (type(prp) == 'string' && prp != '') {
+			let joined = normalize_path(prp);
+			return joined == '/' ? '/' + base : joined + '/' + base;
+		}
+	}
+
+	return p;
 }
 
 function is_virtual_path(path) {
 	let p = normalize_path(path);
 	if (!p)
 		return false;
+	if (is_lexical_virtual(p))
+		return true;
 
-	for (let root in VIRTUAL_ROOTS) {
-		if (is_child_path(p, root))
-			return true;
+	/* 字面路径不在只读根里，但可能是符号链接/父目录链接指向 /proc /sys /dev（跟随最终链接） */
+	let rp = resolved_path(p);
+	return rp != null && is_lexical_virtual(rp);
+}
+
+/*
+ * 操作“条目本身”（删除链接、重命名链接、复制链接本身、tar 打包链接）时的判断：
+ * 不跟随最终一级符号链接，但父目录中的链接必须解析——例如 /tmp/proc-link/file
+ * 中 proc-link 指向 /proc，实际会进入只读虚拟文件系统。
+ */
+function resolved_parent_path(path) {
+	let p = normalize_path(path);
+	if (!p)
+		return null;
+	if (p == '/')
+		return '/';
+
+	let idx = rindex(p, '/');
+	let parent = idx <= 0 ? '/' : substr(p, 0, idx);
+	let base = substr(p, idx + 1);
+	let prp = null;
+	try { prp = realpath(parent); } catch (e) { prp = null; }
+	if (type(prp) == 'string' && prp != '') {
+		let joined = normalize_path(prp);
+		return joined == '/' ? '/' + base : joined + '/' + base;
 	}
 
-	return false;
+	return p;
+}
+
+function is_virtual_entry(path) {
+	let p = normalize_path(path);
+	if (!p)
+		return false;
+	if (is_lexical_virtual(p))
+		return true;
+
+	let rp = resolved_parent_path(p);
+	return rp != null && is_lexical_virtual(rp);
 }
 
 function is_hidden_name(name) {
@@ -303,6 +391,8 @@ function load_id_map(path, index_no) {
 	catch (e) {
 		return {};
 	}
+	if (fp == null)
+		return {};
 
 	let map = {};
 
@@ -489,47 +579,30 @@ function stat_is_dir(path) {
 function remove_tree(path) {
 	let st = null;
 
-	try {
-		st = lstat(path);
-	}
-	catch (e) {
-		return false;
-	}
-
+	try { st = lstat(path); } catch (e) { st = null; }
 	if (st == null)
 		return false;
 
 	if (st.type != 'directory') {
-		try {
-			unlink(path);
-			return true;
-		}
-		catch (e) {
-			return false;
-		}
+		/* ucode fs.unlink 失败返回 null 而不是抛异常，必须看返回值 */
+		let r = null;
+		try { r = unlink(path); } catch (e) { r = null; }
+		return r != null;
 	}
 
-	let names = [];
-
-	try {
-		names = lsdir(path) ?? [];
-	}
-	catch (e) {
+	let names = null;
+	try { names = lsdir(path); } catch (e) { names = null; }
+	if (names == null)
 		return false;
-	}
 
 	for (let name in names) {
 		if (!remove_tree(join_path(path, name)))
 			return false;
 	}
 
-	try {
-		rmdir(path);
-		return true;
-	}
-	catch (e) {
-		return false;
-	}
+	let r = null;
+	try { r = rmdir(path); } catch (e) { r = null; }
+	return r != null;
 }
 
 function validate_name(name) {
@@ -563,55 +636,63 @@ function shell_quote(s) {
 	return "'" + replace(`${s}`, /'/g, "'\\''") + "'";
 }
 
-/* 递归复制或移动（跨文件系统时先复制再删） */
-function transfer_tree(src, dst, move) {
+/*
+ * 递归复制（不跟随符号链接）：链复制成链，普通文件保留权限，目录保留权限。
+ * dst 必须是尚不存在的新路径（copy_move 入口已检查），任意一步失败返回 false。
+ * ucode fs 的 writefile/symlink/mkdir/chmod 失败都返回 null，不抛异常，逐个检查返回值。
+ */
+function copy_tree(src, dst) {
 	let st = null;
-	try { st = lstat(src); } catch (e) { return false; }
-	if (st == null) return false;
+	try { st = lstat(src); } catch (e) { st = null; }
+	if (st == null)
+		return false;
 
 	if (st.type == 'link') {
-		/* 符号链接：复制链接本身，不跟随 */
-		let target = '';
-		try { target = readlink(src) ?? ''; } catch (e) { target = ''; }
-		try {
-			unlink(dst);
-		} catch (e) {}
-		try {
-			symlink(target, dst);
-		} catch (e) {
+		let target = null;
+		try { target = readlink(src); } catch (e) { target = null; }
+		if (target == null)
 			return false;
-		}
-		if (move) { try { unlink(src); } catch (e) { return false; } }
-		return true;
+		let r = null;
+		try { r = symlink(target, dst); } catch (e) { r = null; }
+		return r != null;
 	}
 
 	if (st.type != 'directory') {
-		let data = '';
-		try { data = readfile(src) ?? ''; } catch (e) { return false; }
-		try { writefile(dst, data); } catch (e) { return false; }
-		try { chmod(dst, st.mode & 0o7777); } catch (e) {}
-		if (move) { try { unlink(src); } catch (e) { return false; } }
-		return true;
+		/* 只复制普通文件；char/block/fifo/socket 等特殊节点不复制 */
+		if (st.type != 'file')
+			return false;
+		let data = null;
+		try { data = readfile(src); } catch (e) { data = null; }
+		if (data == null)
+			return false;
+		let wr = null;
+		try { wr = writefile(dst, data); } catch (e) { wr = null; }
+		if (wr == null)
+			return false;
+		let cr = null;
+		try { cr = chmod(dst, st.mode & 0o7777); } catch (e) { cr = null; }
+		return cr != null;
 	}
 
-	/* 目录：递归 */
-	try {
-		if (stat(dst) == null)
-			mkdir(dst, st.mode & 0o7777);
-	}
-	catch (e) {
-		try { mkdir(dst, 0o755); } catch (e2) { return false; }
-	}
+	let mr = null;
+	try { mr = mkdir(dst, st.mode & 0o7777); } catch (e) { mr = null; }
+	if (mr == null)
+		return false;
+	/* umask 会削掉组/其他权限，显式 chmod 还原原始 mode */
+	let cr = null;
+	try { cr = chmod(dst, st.mode & 0o7777); } catch (e) { cr = null; }
+	if (cr == null)
+		return false;
 
-	let names = [];
-	try { names = lsdir(src) ?? []; } catch (e) { return false; }
+	let names = null;
+	try { names = lsdir(src); } catch (e) { names = null; }
+	if (names == null)
+		return false;
 
 	for (let name in names) {
-		if (!transfer_tree(join_path(src, name), join_path(dst, name), move))
+		if (!copy_tree(join_path(src, name), join_path(dst, name)))
 			return false;
 	}
-
-	if (move) { try { rmdir(src); } catch (e) { return false; } }
 	return true;
 }
 
@@ -698,6 +779,7 @@ const methods = {
 			if (!path)
 				return fail('Invalid path');
 
+			/* 读取跟随链接落到真实文件，按最终落点判断只读（/tmp/link-to-proc 也会被拒） */
 			if (is_virtual_path(path))
 				return fail('Only virtual filesystems are read-only');
 
@@ -713,18 +795,31 @@ const methods = {
 				return fail('Not a regular file');
 
 			let content = '';
+			let truncated = false;
 
 			try {
-				content = readfile(path) ?? '';
+				/*
+				 * 只读前 MAX_TEXT_BYTES 字节：之前先 readfile 整个文件再 substr，
+				 * 大文件（几百 MB 的日志/镜像）会一次占满路由器内存。
+				 */
+				if ((st.size ?? 0) > MAX_TEXT_BYTES) {
+					let fp = open(path, 'r');
+					if (fp == null)
+						return fail('Read file failed');
+					let rd = null;
+					try { rd = fp.read(MAX_TEXT_BYTES); } catch (e) { rd = null; }
+					try { fp.close(); } catch (e) {}
+					if (rd == null)
+						return fail('Read file failed');
+					content = rd;
+					truncated = true;
+				}
+				else {
+					content = readfile(path) ?? '';
+				}
 			}
 			catch (e) {
 				return fail('Read file failed');
-			}
-
-			let truncated = false;
-			if (length(content) > MAX_TEXT_BYTES) {
-				content = substr(content, 0, MAX_TEXT_BYTES);
-				truncated = true;
 			}
 
 			return ok({
@@ -746,17 +841,52 @@ const methods = {
 			if (!path)
 				return fail('Invalid path');
 
-			if (is_virtual_path(path))
+			/* 先按字面路径（父目录解析后）判断；若路径本身是符号链接，下面再按真实目标判断 */
+			if (is_virtual_entry(path))
 				return fail('Only virtual filesystems are read-only');
 
 			let content = `${req.args?.content ?? ''}`;
-			let tmp = `${path}.fm-tmp-${time()}`;
 
-			try {
-				writefile(tmp, content);
-				rename(tmp, path);
+			/*
+			 * 若是符号链接，写到链接指向的真实文件，不能用 rename 覆盖链接本身。
+			 * 真实文件不存在（断链）时拒绝，避免把链接替换成普通文件。
+			 */
+			let target = path;
+			let lst = null;
+			try { lst = lstat(path); } catch (e) { lst = null; }
+			if (lst != null && lst.type == 'link') {
+				let rp = null;
+				try { rp = realpath(path); } catch (e) { rp = null; }
+				if (type(rp) != 'string' || rp == '')
+					return fail('File not found');
+				target = normalize_path(rp);
+				if (is_virtual_path(target))
+					return fail('Only virtual filesystems are read-only');
 			}
-			catch (e) {
+
+			/* 文件已存在时按其原权限写临时文件再改名，不能丢失可执行位/特殊位 */
+			let st = null;
+			try { st = stat(target); } catch (e) { st = null; }
+			if (st != null && st.type != 'file')
+				return fail('Not a regular file');
+			let mode = (st != null) ? (st.mode & 0o7777) : 0o644;
+
+			let tmp = `${target}.fm-tmp-${time()}`;
+			let wr = null;
+			try { wr = writefile(tmp, content); } catch (e) { wr = null; }
+			if (wr == null) {
+				try { unlink(tmp); } catch (e2) {}
+				return fail('Write file failed');
+			}
+			let cr = null;
+			try { cr = chmod(tmp, mode); } catch (e) { cr = null; }
+			if (cr == null) {
+				try { unlink(tmp); } catch (e2) {}
+				return fail('Write file failed');
+			}
+			let rn = null;
+			try { rn = rename(tmp, target); } catch (e) { rn = null; }
+			if (rn == null) {
 				try { unlink(tmp); } catch (e2) {}
 				return fail('Write file failed');
 			}
@@ -836,12 +966,20 @@ const methods = {
 			if (is_virtual_path(target))
 				return fail('Only virtual filesystems are read-only');
 
-			try {
-				mkdir(target, 0o755);
-			}
-			catch (e) {
+			let exist = null;
+			try { exist = lstat(target); } catch (e) { exist = null; }
+			if (exist != null)
+				return fail('Already exists');
+
+			let made = null;
+			try { made = mkdir(target, 0o755); } catch (e) { made = null; }
+			if (made == null)
 				return fail('Create directory failed');
-			}
+			/* rpcd 进程 umask 是 077，mkdir 的 0755 会被削成 0700；显式 chmod 还原 */
+			let cr = null;
+			try { cr = chmod(target, 0o755); } catch (e) { cr = null; }
+			if (cr == null)
+				return fail('Create directory failed');
 
 			return ok({ path: target });
 		}
@@ -862,18 +1000,27 @@ const methods = {
 			if (err)
 				return fail(err);
 
+			if (!stat_is_dir(dir))
+				return fail('Target is not a directory');
+
 			let target = join_path(dir, req.args.name);
 
 			if (is_virtual_path(target))
 				return fail('Only virtual filesystems are read-only');
 
-			try {
-				writefile(target, '');
-				chmod(target, 0o644);
-			}
-			catch (e) {
+			let exist = null;
+			try { exist = lstat(target); } catch (e) { exist = null; }
+			if (exist != null)
+				return fail('Already exists');
+
+			let wr = null;
+			try { wr = writefile(target, ''); } catch (e) { wr = null; }
+			if (wr == null)
 				return fail('Create file failed');
-			}
+			let cr = null;
+			try { cr = chmod(target, 0o644); } catch (e) { cr = null; }
+			if (cr == null)
+				return fail('Create file failed');
 
 			return ok({ path: target });
 		}
@@ -887,7 +1034,8 @@ const methods = {
 			if (!path)
 				return fail('Invalid path');
 
-			if (is_virtual_path(path))
+			/* rename 作用于条目本身（不跟随最后一级符号链接），只检查父目录真实落点 */
+			if (is_virtual_entry(path))
 				return fail('Only virtual filesystems are read-only');
 
 			let err = validate_name(req.args?.name);
@@ -896,15 +1044,27 @@ const methods = {
 
 			let target = join_path(parent_path(path), req.args.name);
 
-			if (is_virtual_path(target))
+			if (is_virtual_entry(target))
 				return fail('Only virtual filesystems are read-only');
 
-			try {
-				rename(path, target);
-			}
-			catch (e) {
+			let src_st = null;
+			try { src_st = lstat(path); } catch (e) { src_st = null; }
+			if (src_st == null)
 				return fail('Rename failed');
-			}
+
+			if (target == path)
+				return ok({ path: target });
+
+			/* 目标已存在时拒绝，避免静默覆盖另一个文件/目录 */
+			let dst_st = null;
+			try { dst_st = lstat(target); } catch (e) { dst_st = null; }
+			if (dst_st != null)
+				return fail('Target already exists');
+
+			let rn = null;
+			try { rn = rename(path, target); } catch (e) { rn = null; }
+			if (rn == null)
+				return fail('Rename failed');
 
 			return ok({ path: target });
 		}
@@ -921,7 +1081,7 @@ const methods = {
 			if (path == '/')
 				return fail('Refusing to delete root');
 
-			if (is_virtual_path(path))
+			if (is_virtual_entry(path))
 				return fail('Only virtual filesystems are read-only');
 
 			if (!remove_tree(path))
@@ -936,26 +1096,31 @@ const methods = {
 		call: function(req) {
 			let paths = req.args?.paths ?? [];
 			let failed = [];
+			let deleted = 0;
 
 			for (let p in paths) {
 				let path = normalize_path(p);
 
-				if (!path)
+				if (!path) {
+					push(failed, { path: `${p}`, reason: 'Invalid path' });
 					continue;
+				}
 
-				if (path == '/' || is_virtual_path(path)) {
+				if (path == '/' || is_virtual_entry(path)) {
 					push(failed, { path, reason: 'Not allowed' });
 					continue;
 				}
 
 				if (!remove_tree(path))
 					push(failed, { path, reason: 'Delete failed' });
+				else
+					deleted++;
 			}
 
 			if (length(failed))
 				return { code: 1, message: 'Some items failed', data: { failed } };
 
-			return ok({ deleted: length(paths) });
+			return ok({ deleted });
 		}
 	},
 
@@ -967,6 +1132,10 @@ const methods = {
 			if (!path)
 				return fail('Invalid path');
 
+			/*
+			 * chmod 跟随链接作用于目标；但指向只读虚拟文件系统的链接不能被 chmod，
+			 * 而链接本身的权限由内核固定 lrwxrwxrwx，也不应允许改——两种都按目标判断。
+			 */
 			if (is_virtual_path(path))
 				return fail('Only virtual filesystems are read-only');
 
@@ -977,12 +1146,18 @@ const methods = {
 
 			let mode_num = +sprintf('%d', `0o${mode_str}`);
 
-			try {
-				chmod(path, mode_num);
-			}
-			catch (e) {
+			/* 不允许修改符号链接本身（Linux 上 chmod 链接会作用到目标，易被误用） */
+			let lst = null;
+			try { lst = lstat(path); } catch (e) { lst = null; }
+			if (lst == null)
 				return fail('Change permissions failed');
-			}
+			if (lst.type == 'link')
+				return fail('Cannot change permissions of a symbolic link');
+
+			let cr = null;
+			try { cr = chmod(path, mode_num); } catch (e) { cr = null; }
+			if (cr == null)
+				return fail('Change permissions failed');
 
 			return ok({ path, mode: mode_str });
 		}
@@ -990,7 +1165,7 @@ const methods = {
 
 	/*
 	 * 读文件块：下载与视频流的分块读取（offset + length）。
-	 * 返回 base64，避免 JSON 里放二进制。调用方按 128K 分块拉取。
+	 * 返回 base64，避免 JSON 里放二进制。调用方按 128K 分块拉取；最后一行的数据量可能更少。
 	 */
 	read_chunk: {
 		args: { path: '', offset: 0, length: 131072 },
@@ -1007,7 +1182,11 @@ const methods = {
 			let offset = int(req.args?.offset ?? 0);
 			let want = int(req.args?.length ?? 131072);
 			if (offset < 0) offset = 0;
-			if (want <= 0 || want > 262144) want = 262144;
+			/* 少于 1 字节没有意义；超过上限按上限截断；0 不能变成上限（会一次拉 256K） */
+			if (want <= 0)
+				want = 1;
+			if (want > 262144)
+				want = 262144;
 
 			let fp = null;
 			let data = '';
@@ -1043,22 +1222,49 @@ const methods = {
 			try { raw = b64dec(req.args?.data ?? ''); }
 			catch (e) { return fail('Invalid data'); }
 
-			try {
-				if (req.args?.append === true) {
-					let old = '';
-					try { old = readfile(path) ?? ''; } catch (e) { old = ''; }
-					writefile(path, old + raw);
-				}
-				else {
-					writefile(path, raw);
+			let exist = null;
+			try { exist = lstat(path); } catch (e) { exist = null; }
+			/* 不允许穿过符号链接写（否则 rename/追加会替换链接或写到链接外） */
+			if (exist != null && exist.type == 'link')
+				return fail('Not a regular file');
+
+			if (raw == '' && exist == null) {
+				/* 空文件上传：必须真正创建文件；writefile 空串是合法写入，返回 0 非 null */
+				let wr = null;
+				try { wr = writefile(path, ''); } catch (e) { wr = null; }
+				if (wr == null)
+					return fail('Write failed');
+				try { chmod(path, 0o644); } catch (e) {}
+			}
+			else if (req.args?.append === true) {
+				/* 追加用 O_APPEND|O_CREAT，避免整文件读回重写的 O(n^2)，也保留原权限 */
+				let fp = null;
+				try { fp = open(path, 'a'); } catch (e) { fp = null; }
+				if (fp == null)
+					return fail('Write failed');
+				let wrote = null;
+				try { wrote = fp.write(raw); } catch (e) { wrote = null; }
+				try { fp.close(); } catch (e) {}
+				if (raw != '' && wrote == null)
+					return fail('Write failed');
+				/* 新建的空文件或首次通过追加创建的，按新建文件默认 0644 */
+				if (exist == null) {
+					try { chmod(path, 0o644); } catch (e) {}
 				}
 			}
-			catch (e) {
-				return fail('Write failed');
+			else {
+				let wr = null;
+				try { wr = writefile(path, raw); } catch (e) { wr = null; }
+				if (wr == null)
+					return fail('Write failed');
+				if (exist == null)
+					try { chmod(path, 0o644); } catch (e) {}
 			}
 
 			let st = null;
 			try { st = stat(path); } catch (e) { st = null; }
+			if (st == null)
+				return fail('Write failed');
 			return ok({ path, size: st?.size ?? 0 });
 		}
 	},
@@ -1071,14 +1277,52 @@ const methods = {
 			let dst = normalize_path(req.args?.dest);
 			if (!src || !dst)
 				return fail('Invalid path');
-			if (is_virtual_path(src) || is_virtual_path(dst))
+			/*
+			 * 源按条目本身判断：复制/移动符号链接不跟随（链接指向 /proc 也只复制链接本身）；
+			 * 目标会真实写入，按最终落点判断，防止通过符号链接写进只读虚拟文件系统。
+			 */
+			if (is_virtual_entry(src) || is_virtual_path(dst))
 				return fail('Only virtual filesystems are read-only');
-			if (dst == src || is_child_path(dst, src))
+			/*
+			 * 目录不能复制进自己内部；符号链接（指向目录的链接）本身可以作为 src 复制，
+			 * 由 copy_tree 按链接本身处理，不会递归。
+			 */
+			let src_st = null;
+			try { src_st = lstat(src); } catch (e) { src_st = null; }
+			if (src_st == null)
+				return fail(req.args?.move ? 'Move failed' : 'Copy failed');
+			if (dst == src || (src_st.type == 'directory' && is_child_path(dst, src)))
 				return fail('Cannot copy into itself');
 
-			let moved = transfer_tree(src, dst, req.args?.move === true);
-			if (!moved)
-				return fail(req.args?.move ? 'Move failed' : 'Copy failed');
+			/* 目标已存在时拒绝，避免静默覆盖（之前 writefile 会直接覆盖无提示） */
+			let dst_st = null;
+			try { dst_st = lstat(dst); } catch (e) { dst_st = null; }
+			if (dst_st != null)
+				return fail('Target already exists');
+
+			let move = req.args?.move === true;
+
+			/* 同文件系统移动直接 rename（保留权限/属主/时间且瞬间完成）；EXDEV 等失败再回退复制 */
+			if (move) {
+				let rn = null;
+				try { rn = rename(src, dst); } catch (e) { rn = null; }
+				if (rn != null)
+					return ok({ src, dest: dst });
+
+				/* rename 失败可能因为跨文件系统；再尝试复制+删除 */
+			}
+
+			if (!copy_tree(src, dst)) {
+				if (move) {
+					/* 复制到一半失败：尽力清掉不完整的目标，源保留 */
+					try { remove_tree(dst); } catch (e) {}
+				}
+				return fail(move ? 'Move failed' : 'Copy failed');
+			}
+			if (move) {
+				if (!remove_tree(src))
+					return fail('Move failed');
+			}
 			return ok({ src, dest: dst });
 		}
 	},
@@ -1096,17 +1340,53 @@ const methods = {
 			if (!length(paths))
 				return fail('Nothing selected');
 
-			let args = '';
+			/*
+			 * 打包时用「公共父目录 + 相对路径」，而不是把绝对路径直接交给 tar：
+			 * 绝对路径会被 tar 去掉开头 / 后存成 tmp/audit/...，解压到当前目录时
+			 * 多出一整串 tmp/audit 层级。BusyBox tar 的 -C 是全局的（不能多次切换），
+			 * 所以先求所有源的公共父目录，再用一次 -C 加各自相对路径。
+			 */
+			let dirs = [];
+			let srcs = [];
 			for (let p in paths) {
 				let path = normalize_path(p);
-				if (!path || is_virtual_path(path))
+				/* tar 默认不跟随符号链接（归档链接本身），源按条目本身判断 */
+				if (!path || is_virtual_entry(path))
 					return fail('Invalid source');
-				args += ' ' + shell_quote(path);
+				if (path == '/')
+					return fail('Invalid source');
+				let st = null;
+				try { st = lstat(path); } catch (e) { st = null; }
+				if (st == null)
+					return fail('Invalid source');
+				/* 不能把归档文件自己写进源目录内部，也不能覆盖某个源文件 */
+				if (dest == path || (st.type == 'directory' && is_child_path(dest, path)))
+					return fail('Invalid destination');
+				push(srcs, path);
+				push(dirs, parent_path(path));
 			}
 
-			let rc = system('tar -czf ' + shell_quote(dest) + args + ' 2>&1');
+			let common = dirs[0];
+			for (let d in dirs) {
+				while (common != '/' && !is_child_path(d, common))
+					common = parent_path(common);
+				if (common == '/')
+					break;
+			}
+
+			let args = '';
+			for (let path in srcs) {
+				let rel = (common == '/') ? substr(path, 1) : substr(path, length(common) + 1);
+				if (rel == '')
+					return fail('Invalid source');
+				args += ' ' + shell_quote(rel);
+			}
+
+			let rc = system('tar -czf ' + shell_quote(dest) + ' -C ' + shell_quote(common) + args + ' 2>&1');
 			if (rc != 0)
 				return fail('Archive failed');
+			/* rpcd umask 为 077，tar 新建的归档是 0600；显式设为 0644 */
+			try { chmod(dest, 0o644); } catch (e) {}
 
 			return ok({ path: dest });
 		}
@@ -1122,6 +1402,12 @@ const methods = {
 				return fail('Invalid path');
 			if (is_virtual_path(path) || is_virtual_path(target))
 				return fail('Only virtual filesystems are read-only');
+			if (!stat_is_dir(target))
+				return fail('Target is not a directory');
+			let ast = null;
+			try { ast = stat(path); } catch (e) { ast = null; }
+			if (ast == null || ast.type != 'file')
+				return fail('Invalid source');
 
 			let cmd;
 			if (match(path, /\.(tar\.gz|tgz)$/i))

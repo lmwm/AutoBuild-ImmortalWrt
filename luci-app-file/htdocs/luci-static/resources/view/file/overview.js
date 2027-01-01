@@ -528,8 +528,8 @@ return view.extend({
 		var self = this;
 
 		return callList(path || self.__state.path).then(function (res) {
-			if (res && res.code !== 0) {
-				ui.addNotification(null, E('p', {}, res.message || _('Failed')), 'danger');
+			if (!res || res.code !== 0) {
+				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
 				return;
 			}
 
@@ -765,29 +765,7 @@ return view.extend({
 			});
 		}
 
-		function open() {
-			if (item.type === 'directory') {
-				self.refresh(item.path);
-				return;
-			}
-
-			/*
-			 * 设备节点/FIFO 不能当普通文件读（读 /dev/null 会立刻 EOF，
-			 * 读 /dev/console 或 FIFO 会阻塞）。只弹属性说明。
-			 */
-			if (item.special) {
-				ui.addNotification(null, E('p', {},
-					_('Device') + ' — ' + item.path + ' (' + item.special + ')'), 'info');
-				return;
-			}
-
-			if (item.preview === 'text')
-				self.open_text(item);
-			else if (item.preview === 'image' || item.preview === 'pdf' || item.preview === 'video')
-				self.open_preview(item);
-			else
-				self.open_binary(item);
-		}
+		function open() { self.open_item(item); }
 
 		function select() {
 			var selected = {};
@@ -925,6 +903,17 @@ return view.extend({
 
 		if (item.type === 'directory') {
 			self.refresh(item.path);
+			return;
+		}
+
+		/*
+		 * 设备节点/FIFO 不能当普通文件读（读 /dev/null 会立刻 EOF，
+		 * 读 /dev/console 或 FIFO 会阻塞）。右键「打开」与双击走同一入口，
+		 * 都只弹属性说明，不能落到 open_binary。
+		 */
+		if (item.special) {
+			ui.addNotification(null, E('p', {},
+				_('Device') + ' — ' + item.path + ' (' + item.special + ')'), 'info');
 			return;
 		}
 
@@ -1188,7 +1177,16 @@ return view.extend({
 
 						function writeChunk() {
 							if (step >= bytes.length) {
-								self.refresh(target_dir);
+								/*
+								 * 0 字节文件也必须调一次 write_chunk（data 为空、append=false），
+								 * 否则后端永远不会创建这个文件。非空文件最后一块写完后直接结束，
+								 * 由外层 chain 统一 refresh 一次。
+								 */
+								if (first)
+									return callWriteChunk(target_dir + '/' + file.name, '', false).then(function (res) {
+										if (!res || res.code !== 0)
+											ui.addNotification(null, E('p', {}, (res && res.message) || _('Upload failed')), 'danger');
+									});
 								return Promise.resolve();
 							}
 							var slice = bytes.subarray(step, step + chunk);
@@ -1240,8 +1238,13 @@ return view.extend({
 				E('button', {
 					'class': 'cbi-button cbi-button-apply',
 					'click': function () {
-						var dest_dir = input.value.trim().replace(/\/+$/, '');
-						var dest = dest_dir + '/' + item.name;
+						var raw_dest = input.value.trim();
+						if (!raw_dest || raw_dest.charAt(0) !== '/') {
+							ui.addNotification(null, E('p', {}, _('Invalid path')), 'danger');
+							return;
+						}
+						var dest_dir = raw_dest.replace(/\/+$/, '') || '/';
+						var dest = dest_dir === '/' ? '/' + item.name : dest_dir + '/' + item.name;
 
 						callCopyMove(item.path, dest, move).then(function (r) {
 							if (r && r.code === 0) {
@@ -1264,7 +1267,8 @@ return view.extend({
 	/* 压缩：把选中项打成 tar.gz 放到当前目录 */
 	do_archive: function (item) {
 		var self = this;
-		var dest = self.__state.path.replace(/\/+$/, '') + '/' + (item.name || 'archive') + '.tar.gz';
+		var base = self.__state.path.replace(/\/+$/, '');
+		var dest = (base === '/' ? '' : base) + '/' + (item.name || 'archive') + '.tar.gz';
 
 		callArchive([ item.path ], dest).then(function (r) {
 			if (r && r.code === 0) {

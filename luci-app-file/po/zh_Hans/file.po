@@ -969,3 +969,84 @@ msgstr "程序"
 
 msgid "Other file"
 msgstr "其他文件"
+
+msgid "Invalid path"
+msgstr "路径无效"
+
+msgid "Already exists"
+msgstr "已存在"
+
+msgid "Target already exists"
+msgstr "目标已存在"
+
+msgid "Target is not a directory"
+msgstr "目标不是文件夹"
+
+msgid "Cannot change permissions of a symbolic link"
+msgstr "不能修改符号链接的权限"
+
+msgid "Not a regular file"
+msgstr "不是普通文件"
+
+msgid "Refusing to delete root"
+msgstr "不能删除根目录"
+
+msgid "File not found"
+msgstr "文件不存在"
+
+msgid "Read file failed"
+msgstr "读取文件失败"
+
+msgid "Read failed"
+msgstr "读取失败"
+
+msgid "Write file failed"
+msgstr "写入文件失败"
+
+msgid "Write failed"
+msgstr "写入失败"
+
+msgid "Invalid data"
+msgstr "数据无效"
+
+msgid "Create directory failed"
+msgstr "创建文件夹失败"
+
+msgid "Create file failed"
+msgstr "创建文件失败"
+
+msgid "Rename failed"
+msgstr "重命名失败"
+
+msgid "Delete failed"
+msgstr "删除失败"
+
+msgid "Some items failed"
+msgstr "部分项目失败"
+
+msgid "Change permissions failed"
+msgstr "修改权限失败"
+
+msgid "Copy failed"
+msgstr "复制失败"
+
+msgid "Move failed"
+msgstr "移动失败"
+
+msgid "Cannot copy into itself"
+msgstr "不能复制到自身或其子目录"
+
+msgid "Archive failed"
+msgstr "压缩失败"
+
+msgid "Extract failed"
+msgstr "解压失败"
+
+msgid "Invalid source"
+msgstr "源路径无效"
+
+msgid "Nothing selected"
+msgstr "未选择项目"
+
+msgid "Invalid destination"
+msgstr "目标路径无效"
