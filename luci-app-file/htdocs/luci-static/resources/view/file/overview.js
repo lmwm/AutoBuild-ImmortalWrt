@@ -360,39 +360,85 @@ function file_type_info(item) {
 	return { key: 'z:file', label: _('File'), icon: 'file' };
 }
 
+/* 名称比较用的本地化排序器（参考 Windows 资源管理器：不区分大小写、数字自然序） */
+var NAME_COLLATOR = (typeof Intl !== 'undefined' && Intl.Collator)
+	? new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+	: null;
+
+/* 名称里是否含中文（CJK 统一表意文字）；中文与英文分开成两组排序 */
+function is_cjk_name(name) {
+	return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(String(name || ''));
+}
+
 /*
- * 排序：所有排序都先按类型分组（类型组顺序固定：文件夹 → 各文件类型 → 符号链接），
- * 每个类型内部再单独按所选字段排序，不同类型不混在一起（用户要求）。
- *   by name：组内按名称不分大小写字典序。
- *   by size：组内按字节数比较（文件夹没有可比的显示大小，统一为 0，组内退化为按名称）。
- *   by mtime：组内按修改时间比较。
- * 同值时统一再按名称升序，保证顺序稳定。
+ * 名称排序：英文（ASCII/拉丁）组在前、按 a→z；中文组在后、按拼音排序。
+ * 数字按自然序（文件2 排在 文件10 前），大小写不敏感；同值按原串兜底保证稳定。
+ */
+function compare_names(a, b) {
+	var an = String(a == null ? '' : a);
+	var bn = String(b == null ? '' : b);
+	var ac = is_cjk_name(an);
+	var bc = is_cjk_name(bn);
+
+	/* 中文与英文分开排序：英文组始终排在中文组前面，从 a 开始 */
+	if (ac !== bc)
+		return ac ? 1 : -1;
+
+	if (NAME_COLLATOR) {
+		var collated = NAME_COLLATOR.compare(an, bn);
+		if (collated !== 0)
+			return collated < 0 ? -1 : 1;
+	}
+
+	var al = an.toLowerCase();
+	var bl = bn.toLowerCase();
+	return al < bl ? -1 : (al > bl ? 1 : 0);
+}
+
+/* 真实文件夹（符号链接即使指向目录也归入符号链接，不当作文件夹） */
+function is_dir_item(item) {
+	return !item.is_link && item.type === 'directory';
+}
+
+/*
+ * 排序（参考 Windows 文件管理器的习惯）：
+ *   - 文件夹永远在最前，且固定按名称升序（英文 a→z，中文单独一组按拼音）；
+ *     文件夹没有可比的显示大小，不参与大小/修改时间/名称升降序的翻转。
+ *   - 非文件夹先按类型分组（类型组顺序固定：各文件类型 → 符号链接最后），
+ *     每个类型组内部再单独按所选字段排序（用户要求不同类型不混在一起）。
+ *   - 按名称：组内用 compare_names（本地化自然序，中英文分开）。
+ *   - 按大小：组内按字节数比较，方向由 dir 控制，同大小按名称升序。
+ *   - 按修改时间：组内按 mtime 比较，方向由 dir 控制，同时间按名称升序。
  */
 function compare_items(a, b, key, dir) {
-	var ta = file_type_info(a).key;
-	var tb = file_type_info(b).key;
-	var an = String(a.name || '').toLowerCase();
-	var bn = String(b.name || '').toLowerCase();
+	var a_dir = is_dir_item(a);
+	var b_dir = is_dir_item(b);
+
+	/* 文件夹固定在前、固定按名称升序（中英文分开），不随排序方向翻转 */
+	if (a_dir || b_dir) {
+		if (a_dir && b_dir)
+			return compare_names(a.name, b.name);
+		return a_dir ? -1 : 1;
+	}
 
 	/* 先按类型分组，每组单独排序：类型组顺序不随升降序翻转 */
+	var ta = file_type_info(a).key;
+	var tb = file_type_info(b).key;
 	if (ta !== tb)
 		return ta < tb ? -1 : 1;
 
+	if (key === 'name')
+		return compare_names(a.name, b.name) * dir;
+
 	var cmp = 0;
 
-	if (key === 'size') {
-		var a_dir = !a.is_link && a.type === 'directory';
-		var b_dir = !b.is_link && b.type === 'directory';
-		var av = a_dir ? 0 : Number(a.size || 0);
-		var bv = b_dir ? 0 : Number(b.size || 0);
-		cmp = av - bv;
-	}
-	else if (key === 'mtime') {
+	if (key === 'size')
+		cmp = Number(a.size || 0) - Number(b.size || 0);
+	else if (key === 'mtime')
 		cmp = Number(a.mtime || 0) - Number(b.mtime || 0);
-	}
 
 	if (cmp === 0)
-		cmp = an < bn ? -1 : (an > bn ? 1 : 0);
+		return compare_names(a.name, b.name);
 
 	return cmp * dir;
 }
@@ -437,7 +483,18 @@ return view.extend({
 			}
 
 			var data = (res && res.data) || {};
-			self.__state.path = data.path || '/';
+			var new_path = data.path || '/';
+
+			/*
+			 * 排序只属于当前文件夹：进入另一个目录时重置为默认（名称升序），
+			 * 不在文件夹之间沿用排序；同一目录内刷新（改名/删除/改权限后）保持当前排序。
+			 */
+			if (new_path !== self.__state.path) {
+				self.__state.sort_key = 'name';
+				self.__state.sort_dir = 1;
+			}
+
+			self.__state.path = new_path;
 			self.__state.parent = data.parent || parent_of(data.path || '/');
 			self.__state.items = (data.items || []).map(function (item) {
 				item.display_size = item.type === 'directory' ? '-' : format_size(item.size);
