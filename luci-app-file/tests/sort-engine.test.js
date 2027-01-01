@@ -1,8 +1,8 @@
 /*
  * 排序引擎单元测试：从 overview.js 抽取「类型判定 + 排序引擎」段落在 Node 里执行，
- * 不依赖浏览器。覆盖：名称/修改时间/大小三个字段的升序与降序、文件夹组随方向换端
- * （reverse）与大小列文件夹固定末尾（direct）、中文与英文分组、数字自然序、稳定性、
- * 未知字段/方向兜底与不改动入参。
+ * 不依赖浏览器。覆盖：类型组顺序固定（不随字段与方向变化）、文件夹组固定最前、
+ * 名称/修改时间/大小三个字段组内升序与降序、同名/同值兜底、中文与英文分组、
+ * 数字自然序、稳定性、未知字段/方向兜底与不改动入参。
  *
  * 用法：node tests/sort-engine.test.js htdocs/luci-static/resources/view/file/overview.js
  */
@@ -69,20 +69,30 @@ const files = [
 	{ name: 'link', type: 'file', is_link: true, size: 10, mtime: 600 }
 ];
 const all = folders.concat(files);
+const FOLDER_ASC = ['bin', 'etc', 'usr', 'Zebra', '橙子', '苹果'];
+const FOLDER_DESC = ['苹果', '橙子', 'Zebra', 'usr', 'etc', 'bin'];
 
-/* ============ 名称排序：reverse（升降序互为完整逆序） ============ */
+/* ============ 名称排序：类型组固定、仅组内按方向 ============ */
 
 let r = api.sort_entries(all, 'name', 1);
-eq('名称升序：文件夹组在最前（英文在前、中文按拼音）', names(r.slice(0, 6)), ['bin', 'etc', 'usr', 'Zebra', '橙子', '苹果']);
-eq('名称升序：文件/符号链接全部在文件夹之后', r.slice(6).every(i => !(i.type === 'directory' && !i.is_link)), true);
-eq('名称升序：符号链接排最后', r[r.length - 1].name, 'link');
-eq('名称升序：同类型组内按名称', names(r.filter(i => i.ext === 'txt')), ['a.txt', 'b.txt', 'c.txt']);
+eq('名称升序：文件夹组固定最前（英文在前、中文按拼音）', names(r.slice(0, 6)), FOLDER_ASC);
+eq('名称升序：文件与符号链接都在文件夹之后', r.slice(6).every(i => !(i.type === 'directory' && !i.is_link)), true);
+eq('名称升序：符号链接固定最后', r[r.length - 1].name, 'link');
+eq('名称升序：文本组内按名称', names(r.filter(i => i.ext === 'txt')), ['a.txt', 'b.txt', 'c.txt']);
 
 r = api.sort_entries(all, 'name', -1);
-eq('名称降序：文件夹组落到最后并按名称降序', names(r.slice(-6)), ['苹果', '橙子', 'Zebra', 'usr', 'etc', 'bin']);
-eq('名称降序：符号链接反转到最前', r[0].name, 'link');
+eq('名称降序：文件夹组仍在最前并按名称降序', names(r.slice(0, 6)), FOLDER_DESC);
+eq('名称降序：文件与符号链接仍在文件夹之后', r.slice(6).every(i => !(i.type === 'directory' && !i.is_link)), true);
+eq('名称降序：符号链接仍固定最后', r[r.length - 1].name, 'link');
 eq('名称降序：文本组内逆序', names(r.filter(i => i.ext === 'txt')), ['c.txt', 'b.txt', 'a.txt']);
-eq('名称降序 = 名称升序的完整逆序', names(r), names(api.sort_entries(all, 'name', 1)).reverse());
+
+/* 类型组顺序不随方向改变 */
+for (const key of ['name', 'mtime', 'size']) {
+	const asc = api.sort_entries(all, key, 1);
+	const desc = api.sort_entries(all, key, -1);
+	eq('类型组顺序固定不随方向翻转：' + key,
+		desc.map(i => api.sort_group_id(i)), asc.map(i => api.sort_group_id(i)));
+}
 
 /* 名称比较器本身 */
 eq('名称比较：英文 a→z 忽略大小写', api.compare_names('alpha', 'Beta') < 0, true);
@@ -92,41 +102,41 @@ eq('名称比较：数字自然序（文件2 < 文件10）', api.compare_names('
 eq('名称比较：相同名称返回 0', api.compare_names('same', 'same'), 0);
 eq('名称比较：空值不抛错', api.compare_names(null, undefined), 0);
 
-/* ============ 修改时间排序：reverse ============ */
+/* ============ 修改时间排序：类型组固定、文件夹组最前并跟随方向 ============ */
 
 r = api.sort_entries(all, 'mtime', 1);
-eq('修改时间升序：文件夹组在最前', r.slice(0, 6).every(i => i.type === 'directory'), true);
+eq('修改时间升序：文件夹组固定最前', r.slice(0, 6).every(i => i.type === 'directory'), true);
 eq('修改时间升序：文件夹按时间 etc(10)→usr(20)→bin(30)→Zebra(40)→橙子(50)→苹果(60)',
 	names(r.slice(0, 6)), ['etc', 'usr', 'bin', 'Zebra', '橙子', '苹果']);
 eq('修改时间升序：文本组按时间 b(100)→c(300)→a(500)', names(r.filter(i => i.ext === 'txt')), ['b.txt', 'c.txt', 'a.txt']);
+eq('修改时间升序：符号链接固定最后', r[r.length - 1].name, 'link');
 
 r = api.sort_entries(all, 'mtime', -1);
-eq('修改时间降序：文件夹组落到最后并按时间降序', names(r.slice(-6)), ['苹果', '橙子', 'Zebra', 'bin', 'usr', 'etc']);
+eq('修改时间降序：文件夹组仍在最前并按时间降序', names(r.slice(0, 6)), ['苹果', '橙子', 'Zebra', 'bin', 'usr', 'etc']);
 eq('修改时间降序：文本组按时间 a(500)→c(300)→b(100)', names(r.filter(i => i.ext === 'txt')), ['a.txt', 'c.txt', 'b.txt']);
-eq('修改时间降序 = 修改时间升序的完整逆序', names(r), names(api.sort_entries(all, 'mtime', 1)).reverse());
+eq('修改时间降序：符号链接仍固定最后', r[r.length - 1].name, 'link');
 
-/* 修改时间相同按名称升序兜底 */
+/* 修改时间相同按名称升序兜底（兜底不随方向翻转） */
 const sameTime = [file('z.txt', 'txt', 1, 777), file('a.txt', 'txt', 1, 777), file('m.txt', 'txt', 1, 777)];
 eq('修改时间相同：升序时名称升序兜底', names(api.sort_entries(sameTime, 'mtime', 1)), ['a.txt', 'm.txt', 'z.txt']);
-eq('修改时间相同：降序为升序完整逆序', names(api.sort_entries(sameTime, 'mtime', -1)), ['z.txt', 'm.txt', 'a.txt']);
+eq('修改时间相同：降序时仍名称升序兜底', names(api.sort_entries(sameTime, 'mtime', -1)), ['a.txt', 'm.txt', 'z.txt']);
 
-/* ============ 大小排序：direct（组位置固定，组内按方向） ============ */
+/* ============ 大小排序：类型组固定、文件夹组固定最前且名称升序 ============ */
 
 r = api.sort_entries(all, 'size', 1);
-eq('大小升序：文件夹组在最后且按名称升序', names(r.slice(-6)), ['bin', 'etc', 'usr', 'Zebra', '橙子', '苹果']);
+eq('大小升序：文件夹组固定最前且按名称升序', names(r.slice(0, 6)), FOLDER_ASC);
 eq('大小升序：文本组按字节数 a(100)→c(200)→b(300)', names(r.filter(i => i.ext === 'txt')), ['a.txt', 'c.txt', 'b.txt']);
-eq('大小升序：符号链接在文件组之后、文件夹组之前', names(r.slice(r.length - 7, r.length - 6)), ['link']);
+eq('大小升序：符号链接固定最后', r[r.length - 1].name, 'link');
 
 r = api.sort_entries(all, 'size', -1);
-eq('大小降序：文件夹组固定在最后且仍按名称升序', names(r.slice(-6)), ['bin', 'etc', 'usr', 'Zebra', '橙子', '苹果']);
+eq('大小降序：文件夹组仍固定最前且仍按名称升序', names(r.slice(0, 6)), FOLDER_ASC);
 eq('大小降序：文本组按字节数 b(300)→c(200)→a(100)', names(r.filter(i => i.ext === 'txt')), ['b.txt', 'c.txt', 'a.txt']);
-eq('大小降序：符号链接仍在文件组之后、文件夹组之前', names(r.slice(r.length - 7, r.length - 6)), ['link']);
-eq('大小升序/降序：文件夹组位置与顺序完全相同', names(api.sort_entries(all, 'size', 1)).slice(-6), names(r.slice(-6)));
+eq('大小降序：符号链接仍固定最后', r[r.length - 1].name, 'link');
 
-/* 大小相同按名称升序（升序基准） */
+/* 大小相同按名称升序兜底（不随方向翻转） */
 const sameSize = [file('z.txt', 'txt', 10, 0), file('a.txt', 'txt', 10, 0), file('m.txt', 'txt', 10, 0)];
 eq('大小相同：升序时名称升序兜底', names(api.sort_entries(sameSize, 'size', 1)), ['a.txt', 'm.txt', 'z.txt']);
-eq('大小相同：降序时仍按名称升序兜底（direct 模式不整体逆序）', names(api.sort_entries(sameSize, 'size', -1)), ['a.txt', 'm.txt', 'z.txt']);
+eq('大小相同：降序时仍名称升序兜底', names(api.sort_entries(sameSize, 'size', -1)), ['a.txt', 'm.txt', 'z.txt']);
 
 /* ============ 字段/方向兜底、稳定性、入参保护 ============ */
 
@@ -138,8 +148,6 @@ eq('sort_direction 仅 -1 为降序', [api.sort_direction(-1), api.sort_directio
 eq('sort_field_key 未知字段回落 name', api.sort_field_key('nope'), 'name');
 eq('SORT_DEFAULT 为名称升序', api.SORT_DEFAULT, { key: 'name', dir: 1 });
 eq('SORT_FIELDS 含 name/mtime/size 三项', Object.keys(api.SORT_FIELDS).sort(), ['mtime', 'name', 'size']);
-eq('模式：name/mtime 为 reverse，size 为 direct',
-	[api.SORT_FIELDS.name.mode, api.SORT_FIELDS.mtime.mode, api.SORT_FIELDS.size.mode], ['reverse', 'reverse', 'direct']);
 
 const before = names(all);
 const snapshot = all.slice();
@@ -169,18 +177,31 @@ eq('真实文件夹归入文件夹组', api.file_type_info(realDir).key, '0:fold
 r = api.sort_entries([linkToDir, realDir, file('a.txt', 'txt', 1, 1)], 'name', 1);
 eq('名称升序：真实文件夹在前、文件居中、目录链接在符号链接组最后', names(r), ['bbb-dir', 'a.txt', 'zzz-dirlink']);
 r = api.sort_entries([linkToDir, realDir], 'name', -1);
-eq('名称降序：目录链接在前、真实文件夹在后', names(r), ['zzz-dirlink', 'bbb-dir']);
+eq('名称降序：真实文件夹仍在最前、目录链接仍在最后', names(r), ['bbb-dir', 'zzz-dirlink']);
 r = api.sort_entries([linkToDir, realDir], 'size', 1);
-eq('大小升序：目录链接在真实文件夹之前（文件夹组固定末尾）', names(r), ['zzz-dirlink', 'bbb-dir']);
+eq('大小升序：目录链接在真实文件夹之后（文件夹组固定最前）', names(r), ['bbb-dir', 'zzz-dirlink']);
 r = api.sort_entries([linkToDir, realDir], 'size', -1);
-eq('大小降序：真实文件夹仍固定最后', names(r), ['zzz-dirlink', 'bbb-dir']);
+eq('大小降序：真实文件夹仍固定最前', names(r), ['bbb-dir', 'zzz-dirlink']);
 
-/* 分组键：字段规则决定文件夹组的位置 */
-eq('分组键：名称列文件夹组为 0:folder', api.sort_group_id(realDir, api.SORT_FIELDS.name), '0:folder');
-eq('分组键：修改时间列文件夹组为 0:folder', api.sort_group_id(realDir, api.SORT_FIELDS.mtime), '0:folder');
-eq('分组键：大小列文件夹组为 zzzz:folder', api.sort_group_id(realDir, api.SORT_FIELDS.size), 'zzzz:folder');
-eq('分组键：指向目录的符号链接为 zz:link', api.sort_group_id(linkToDir, api.SORT_FIELDS.name), 'zz:link');
-eq('分组键：普通文件按类型 key', api.sort_group_id(file('a.txt', 'txt', 1, 1), api.SORT_FIELDS.name), 'a:text');
+/* 分组键：类型组固定 */
+eq('分组键：真实文件夹为 0:folder', api.sort_group_id(realDir), '0:folder');
+eq('分组键：指向目录的符号链接为 zz:link', api.sort_group_id(linkToDir), 'zz:link');
+eq('分组键：普通文件按类型 key', api.sort_group_id(file('a.txt', 'txt', 1, 1)), 'a:text');
+
+/* 类型组固定顺序：文件夹 → 程序 → 文本 → 其它 → 无扩展名 → 符号链接 */
+const mixed = [
+	{ name: 'link', type: 'file', is_link: true },
+	file('raw', '', 0, 0),
+	file('note.txt', 'txt', 1, 0),
+	file('tool', 'bin', 1, 0),
+	file('data.xyz', 'xyz', 1, 0),
+	dir('folder', 0)
+];
+for (const d of [1, -1]) {
+	const got = names(api.sort_entries(mixed, 'name', d)).length ? api.sort_entries(mixed, 'name', d).map(i => api.file_type_info(i).key) : [];
+	eq('固定类型组顺序（方向 ' + d + '）',
+		got, ['0:folder', 'a:program', 'a:text', 'b:xyz', 'z:file', 'zz:link']);
+}
 
 console.log('\n排序引擎单元测试：PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail === 0 ? 0 : 1);
