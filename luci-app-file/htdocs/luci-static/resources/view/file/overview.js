@@ -360,27 +360,51 @@ function file_type_info(item) {
 	return { key: 'z:file', label: _('File'), icon: 'file' };
 }
 
-/* 名称比较用的本地化排序器（参考 Windows 资源管理器：不区分大小写、数字自然序） */
+/* ============================ 排序引擎 ============================ */
+/*
+ * 列表排序的唯一实现：render_list() 只调用 sort_entries()，排序规则全部由下面的
+ * SORT_FIELDS 表决定，不在其它地方针对文件夹/类型打补丁。
+ *
+ * 规则：
+ *   1. 分组：真实文件夹单独成组；其余按 file_type_info().key 分组：
+ *      特殊设备 → 图片 → 视频 → 音频 → PDF → 压缩包 → 软件包 → 脚本 → 配置 →
+ *      文本 → 其它文件/程序 → 无扩展名文件 → 符号链接（zz:link）。
+ *      类型组顺序固定，不随升/降序翻转，不同类型不混排；
+ *      符号链接即使指向目录也算符号链接。
+ *   2. 每个字段在 SORT_FIELDS 里声明自己的排序模式：
+ *      - reverse（名称、修改时间）：升序是基准全序（分组 → 组内按列 → 原顺序兜底），
+ *        降序取升序结果的完整逆序。升序时文件夹组在最前；降序时整表反转，
+ *        文件夹随组落到最后、组内也按名称/时间降序，符号链接从最后反转到最前。
+ *      - direct（大小）：各组位置固定、不随方向翻转，组内按所选方向比较。
+ *        文件夹没有可比的显示大小（显示 '-'），排在所有文件组之后，
+ *        组内固定按名称升序，升序/降序都一样。
+ *   3. 组内比较（compare(a, b, dir)）：
+ *      - name ：本地化自然序（compare_names）乘方向；reverse 字段 compare 的 dir 恒为 1；
+ *      - mtime：时间戳乘方向，同时间按名称升序；
+ *      - size ：字节数乘方向，同大小按名称升序；文件夹之间固定按名称升序。
+ *   4. 名称比较：英文（拉丁）组在前按 a→z，中文（CJK）组在后按拼音；
+ *      不区分大小写、数字自然序（文件2 在 文件10 前）。
+ */
+
+var SORT_DEFAULT = { key: 'name', dir: 1 };
+
+/* 名称比较器：不区分大小写、数字自然序 */
 var NAME_COLLATOR = (typeof Intl !== 'undefined' && Intl.Collator)
 	? new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 	: null;
 
-/* 名称里是否含中文（CJK 统一表意文字）；中文与英文分开成两组排序 */
+/* 名称是否含中文（CJK 统一表意文字） */
 function is_cjk_name(name) {
 	return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(String(name || ''));
 }
 
-/*
- * 名称排序：英文（ASCII/拉丁）组在前、按 a→z；中文组在后、按拼音排序。
- * 数字按自然序（文件2 排在 文件10 前），大小写不敏感；同值按原串兜底保证稳定。
- */
+/* 名称比较：英文组在前（a→z），中文组在后（按拼音）；完全相同返回 0 */
 function compare_names(a, b) {
 	var an = String(a == null ? '' : a);
 	var bn = String(b == null ? '' : b);
 	var ac = is_cjk_name(an);
 	var bc = is_cjk_name(bn);
 
-	/* 中文与英文分开排序：英文组始终排在中文组前面，从 a 开始 */
 	if (ac !== bc)
 		return ac ? 1 : -1;
 
@@ -395,55 +419,100 @@ function compare_names(a, b) {
 	return al < bl ? -1 : (al > bl ? 1 : 0);
 }
 
-/* 真实文件夹（符号链接即使指向目录也归入符号链接，不当作文件夹） */
+/* 真实文件夹（符号链接即使指向目录也归入符号链接组，不算文件夹） */
 function is_dir_item(item) {
 	return !item.is_link && item.type === 'directory';
 }
 
-/*
- * 排序（参考 Windows 文件管理器的习惯）：
- *   - 文件夹固定在最后（排在所有文件与链接之后），按名称排序（英文 a→z、中文单独一组按拼音）；
- *     按「名称」列排序时文件夹跟随升/降序方向；按「大小」或「修改时间」排序时文件夹没有
- *     可比的大小/时间，固定按名称升序、不随方向翻转。
- *   - 非文件夹先按类型分组（类型组顺序固定：各文件类型 → 符号链接最后），
- *     每个类型组内部再单独按所选字段排序（用户要求不同类型不混在一起）。
- *   - 按名称：组内用 compare_names（本地化自然序，中英文分开）。
- *   - 按大小：组内按字节数比较，方向由 dir 控制，同大小按名称升序。
- *   - 按修改时间：组内按 mtime 比较，方向由 dir 控制，同时间按名称升序。
- */
-function compare_items(a, b, key, dir) {
-	var a_dir = is_dir_item(a);
-	var b_dir = is_dir_item(b);
-
-	/* 文件夹固定在最后，组内按名称排序（中英文分开）；按名称列排序时跟随升降序方向 */
-	if (a_dir || b_dir) {
-		if (a_dir && b_dir)
-			return compare_names(a.name, b.name) * (key === 'name' ? dir : 1);
-		return a_dir ? 1 : -1;
-	}
-
-	/* 先按类型分组，每组单独排序：类型组顺序不随升降序翻转 */
-	var ta = file_type_info(a).key;
-	var tb = file_type_info(b).key;
-	if (ta !== tb)
-		return ta < tb ? -1 : 1;
-
-	if (key === 'name')
-		return compare_names(a.name, b.name) * dir;
-
-	var cmp = 0;
-
-	if (key === 'size')
-		cmp = Number(a.size || 0) - Number(b.size || 0);
-	else if (key === 'mtime')
-		cmp = Number(a.mtime || 0) - Number(b.mtime || 0);
-
-	if (cmp === 0)
-		return compare_names(a.name, b.name);
-
-	return cmp * dir;
+/* 数值比较（null 当 0）；dir 为 1 升序、-1 降序 */
+function compare_number(a, b, dir) {
+	var diff = Number(a == null ? 0 : a) - Number(b == null ? 0 : b);
+	if (diff === 0)
+		return 0;
+	return (diff < 0 ? -1 : 1) * dir;
 }
 
+/*
+ * 排序字段规则表（新增字段只在这里登记一项 + 加一个表头按钮）：
+ *   mode          ：'reverse' = 降序取升序结果的完整逆序（文件夹随整表换端）；
+ *                   'direct'  = 各组位置固定、仅组内按方向比较（文件夹固定末尾）。
+ *   folderGroup   ：升序基准下文件夹组的键：'0:folder' 最前，'zzzz:folder' 最后。
+ *   compare(a,b,d)：同组内按方向比较；返回值 <0 / 0 / >0。
+ */
+var SORT_FIELDS = {
+	name: {
+		mode: 'reverse',
+		folderGroup: '0:folder',
+		compare: function(a, b, dir) {
+			return compare_names(a.name, b.name) * dir;
+		}
+	},
+	mtime: {
+		mode: 'reverse',
+		folderGroup: '0:folder',
+		compare: function(a, b, dir) {
+			return compare_number(a.mtime, b.mtime, dir) || compare_names(a.name, b.name);
+		}
+	},
+	size: {
+		mode: 'direct',
+		folderGroup: 'zzzz:folder',
+		compare: function(a, b, dir) {
+			if (is_dir_item(a) && is_dir_item(b))
+				return compare_names(a.name, b.name);
+			return compare_number(a.size, b.size, dir) || compare_names(a.name, b.name);
+		}
+	}
+};
+
+function sort_field_key(key) {
+	return SORT_FIELDS[key] ? key : SORT_DEFAULT.key;
+}
+
+function sort_direction(dir) {
+	return dir === -1 ? -1 : 1;
+}
+
+/*
+ * 条目所属的排序分组键：
+ *   - 真实文件夹用 field.folderGroup：reverse 字段为 '0:folder'（升序基准最前），
+ *     direct 字段为 'zzzz:folder'（无论方向都在所有文件组之后）；
+ *   - 其余用 file_type_info().key，符号链接为 'zz:link' 排在最后。
+ */
+function sort_group_id(item, field) {
+	if (is_dir_item(item))
+		return field.folderGroup;
+	return file_type_info(item).key;
+}
+
+/*
+ * 统一排序入口：返回排好序的新数组，不改动入参。
+ * 未知字段回落到名称；方向只接受 -1（降序），其它一律升序。
+ *   reverse 字段：按 compare_dir（恒为升序）排完，降序时对结果整体逆序；
+ *   direct 字段 ：组间按分组键固定、组内按实际方向比较，稳定排序。
+ * 完全相等时按原下标兜底，保证稳定。
+ */
+function sort_entries(items, key, dir) {
+	var field = SORT_FIELDS[sort_field_key(key)];
+	var direction = sort_direction(dir);
+	var reverse = field.mode === 'reverse' && direction === -1;
+	var compare_dir = field.mode === 'direct' ? direction : 1;
+	var decorated = (items || []).map(function(item, index) {
+		return { item: item, index: index, group: sort_group_id(item, field) };
+	});
+
+	decorated.sort(function(x, y) {
+		if (x.group !== y.group)
+			return x.group < y.group ? -1 : 1;
+		var cmp = field.compare(x.item, y.item, compare_dir);
+		return cmp !== 0 ? cmp : x.index - y.index;
+	});
+
+	if (reverse)
+		decorated.reverse();
+
+	return decorated.map(function(entry) { return entry.item; });
+}
 /* ---------------- 视图 ---------------- */
 
 return view.extend({
@@ -542,15 +611,13 @@ return view.extend({
 
 	/*
 	 * 始终按详细列表渲染（用户要求：删掉视图切换下拉，固定详细信息）。
-	 * 排序：文件夹永远在最后（固定按名称升序）；其余按同类型分组（见 compare_items），按 sort_key 与 sort_dir 排。
+	 * 排序：统一由 sort_entries() 处理（规则见排序引擎注释）。
 	 * 表头「名称」「大小」「修改时间」可点击切换排序方向。
 	 */
 	render_list: function () {
 		var self = this;
 		var state = this.__state;
-		var items = state.items.slice().sort(function (x, y) {
-			return compare_items(x, y, state.sort_key, state.sort_dir);
-		});
+		var items = sort_entries(state.items, state.sort_key, state.sort_dir);
 		var nodes = [];
 
 		/*

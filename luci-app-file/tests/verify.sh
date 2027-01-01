@@ -7,7 +7,7 @@
 #   1. 目录结构：ucode 后端 / JS 视图 / menu.d / acl.d / 静态资源 都在，旧 Lua 文件已移除
 #   2. 包描述：Makefile 与 sdk-package.mk 依赖 ucode/rpcd，不再依赖 luci-compat
 #   3. 后端：ucode -c 编译通过；导出 19 个方法；关键安全点（虚拟目录只读、断链兜底）
-#   4. 前端：node --check 通过；不引用已删除的文件；关键函数存在
+#   4. 前端：node --check 通过；不引用已删除的文件；关键函数存在；排序引擎单元测试（tests/sort-engine.test.js）
 #   5. 图标：全部为纯色 SVG（stroke=currentColor，无 fill="#..."）
 #   6. 翻译：po 与内置 lmo 一致；无未翻译 msgid
 #
@@ -86,7 +86,7 @@ for icon in script image video audio pdf archive package config text device prog
   chk "图标文件 $icon.svg 存在" "[ -f '$APP/htdocs/luci-static/resources/file/icons/$icon.svg' ]"
 done
 chk "文件类型函数仍用于排序分组且含压缩包分类" "grep -q 'function file_type_info' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'TYPE_ARCHIVE_EXTS' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "所有排序按类型分组后再组内排序" "grep -q 'if (ta !== tb)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q '每组单独排序' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "统一排序入口 sort_entries，按类型分组后组内排序" "grep -q 'function sort_entries' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'var SORT_FIELDS' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'decorated.sort' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "符号链接排在文件之后"           "grep -q \"'zz:link'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 # 名称列标题对齐名称文字；表头对齐方式与数据列一致（大小/权限/修改时间居中）
 chk "名称列表头对齐名称文字"         "awk '/\\.fm-detail-header > div\\.fm-col-name \\{/,/\\}/' '$CSS' | grep -q 'padding-left: 43px'"
@@ -95,10 +95,13 @@ chk "数据修改时间列居中"             "grep -q '\\.fm-item-mtime,' '$CSS
 chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > div\\.fm-col-size \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
 chk "表头修改时间列居中（与数据一致）" "awk '/\\.fm-detail-header > div\\.fm-col-mtime \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
 chk "表头修改时间可点击排序"         "grep -q \"sort_header(_('Modified'), 'mtime')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "按修改时间排序逻辑存在"         "grep -q \"key === 'mtime'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "文件夹固定排在最后，名称排序时跟随升降序" "grep -q 'if (a_dir && b_dir)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'return a_dir ? 1 : -1' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -qF 'compare_names(a.name, b.name) * (key === '\''name'\'' ? dir : 1)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "按修改时间排序规则存在"         "grep -q '	mtime: {' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'compare_number(a.mtime, b.mtime, dir)' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "render_list 只调用 sort_entries，旧 compare_items 已删除" "grep -q 'var items = sort_entries(state.items, state.sort_key, state.sort_dir);' '$APP/htdocs/luci-static/resources/view/file/overview.js' && ! grep -q 'compare_items' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "排序模式表：名称/修改时间 reverse、大小 direct" "grep -q 'mode: .reverse.' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'mode: .direct.' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'decorated.reverse()' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "文件夹组位置由字段表 folderGroup 决定，无旧补丁分支" "grep -q 'folderGroup: .0:folder.' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'folderGroup: .zzzz:folder.' '$APP/htdocs/luci-static/resources/view/file/overview.js' && ! grep -q 'a_dir' '$APP/htdocs/luci-static/resources/view/file/overview.js' && ! grep -q 'foldersLast' '$APP/htdocs/luci-static/resources/view/file/overview.js' && ! grep -q 'folderPlacement' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "中文与英文分开排序（含 CJK 判定）"  "grep -q 'function is_cjk_name' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'return ac ? 1 : -1' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "名称本地化自然排序（Intl.Collator）" "grep -q 'new Intl.Collator(.zh-CN., { numeric: true' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "排序字段规则表含 name/mtime/size 三项" "grep -q '	name: {' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q '	mtime: {' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q '	size: {' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "切换文件夹时重置排序（回到名称升序）"  "grep -q 'if (new_path !== self.__state.path)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'self.__state.sort_key = .name.' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "六列网格（类型在名称与大小之间）" "grep -q '6 列：名称 | 类型 | 大小 | 权限 | 所有者/组 | 修改时间' '$CSS'"
 chk "数据行去掉左右透明边框以对齐网格" "awk '/\\.fm-view-details \\.fm-item \\{/,/\\}/' '$CSS' | grep -q 'border-left: 0'"
@@ -119,6 +122,30 @@ chk "内容区自己成为滚动容器（父级固定高度）" "awk '/\\.fm-pag
 chk "样式表用 no-store 拉取注入"           "grep -q \"cache: 'no-store'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "样式表 URL 带防缓存参数"              "grep -q \"file.css') + '?v='\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 
+# ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
+if command -v node >/dev/null 2>&1; then
+  SORT_LOG=/tmp/fm-sort-engine-test.log
+  if node "$HERE/sort-engine.test.js" "$APP/htdocs/luci-static/resources/view/file/overview.js" >"$SORT_LOG" 2>&1; then
+    while IFS= read -r line; do
+      case "$line" in
+        "PASS "*) ok "排序引擎 ${line#PASS }" ;;
+      esac
+    done < "$SORT_LOG"
+    grep -q '排序引擎单元测试：PASS=' "$SORT_LOG" || bad "排序引擎单元测试未产出汇总"
+  else
+    while IFS= read -r line; do
+      case "$line" in
+        "PASS "*) ok "排序引擎 ${line#PASS }" ;;
+        "FAIL "*) bad "排序引擎 ${line#FAIL }" ;;
+      esac
+    done < "$SORT_LOG"
+    tail -n 3 "$SORT_LOG"
+    bad "排序引擎单元测试执行失败"
+  fi
+  rm -f "$SORT_LOG"
+else
+  echo "SKIP 排序引擎单元测试（本机没有 node）"
+fi
 echo "== [5/5] 图标与翻译 =="
 ICON_DIR="$APP/htdocs/luci-static/resources/file/icons"
 chk "图标目录存在"     "[ -d '$ICON_DIR' ]"
