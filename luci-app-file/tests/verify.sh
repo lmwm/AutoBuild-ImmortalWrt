@@ -139,6 +139,16 @@ chk "内容区自己成为滚动容器（父级固定高度）" "awk '/\\.fm-pag
 chk "样式表用 no-store 拉取注入"           "grep -q \"cache: 'no-store'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "样式表 URL 带防缓存参数"              "grep -q \"file.css') + '?v='\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 
+# 右键菜单：必须套用 .fm-context-menu 样式（不再用内联样式），并在视口内翻转/夹紧
+OV="$APP/htdocs/luci-static/resources/view/file/overview.js"
+chk "右键菜单套用 .fm-context-menu 类（不再内联样式）" "grep -q \"'class': 'fm-context-menu'\" '$OV' && ! grep -q \"left:' + ev.clientX\" '$OV'"
+chk "右键菜单定位先翻转再夹紧到视口内"     "grep -q 'position_context_menu: function (menu, x, y)' '$OV' && grep -q 'left = x - width' '$OV' && grep -q 'top = y - height' '$OV' && grep -q 'Math.max(gap, Math.min(left, vw - width - gap))' '$OV' && grep -q 'Math.max(gap, Math.min(top, vh - height - gap))' '$OV'"
+chk "右键菜单分组分隔线与危险项标识"       "grep -q 'fm-context-menu-separator' '$OV' && grep -q 'is-danger' '$OV'"
+chk "右键菜单支持 Esc/外部点击/滚动关闭"   "grep -q \"e.key === 'Escape'\" '$OV' && grep -q \"document.addEventListener('mousedown', on_down, true)\" '$OV' && grep -q \"window.addEventListener('scroll', on_scroll, true)\" '$OV'"
+chk "菜单项悬停/聚焦/当前项统一淡强调底高亮" "awk '/\\.fm-context-menu button:hover:not\\(:disabled\\),/,/\\}/' '$CSS' | grep -q 'background: var(--fm-accent-soft)' && awk '/\\.fm-context-menu button:hover:not\\(:disabled\\),/,/\\}/' '$CSS' | grep -q 'color: var(--fm-accent-text)'"
+chk "菜单项危险项使用危险色"               "awk '/\\.fm-context-menu button\\.is-danger \\{/,/\\}/' '$CSS' | grep -q 'color: var(--fm-danger)'"
+chk "菜单宽度/高度受视口约束并允许滚动"    "awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'max-width: calc(100vw - 16px)' && awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'max-height: calc(100vh - 16px)' && awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'overflow-y: auto'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log

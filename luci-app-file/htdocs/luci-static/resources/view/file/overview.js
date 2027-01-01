@@ -946,65 +946,152 @@ return view.extend({
 
 	/* ---------------- 右键菜单 ---------------- */
 
+	/*
+	 * 视口内夹紧：优先向右下展开；右侧/下方放不下时先翻转，再夹紧到视口内。
+	 * 菜单挂 body、position:fixed，视口坐标即页面坐标，无需加滚动偏移。
+	 */
+	position_context_menu: function (menu, x, y) {
+		var gap = 8;
+		var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+		var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+
+		menu.style.left = '0px';
+		menu.style.top = '0px';
+		menu.style.visibility = 'hidden';
+		menu.style.display = 'block';
+
+		/*
+		 * 用 offsetWidth/offsetHeight 取布局尺寸：getBoundingClientRect 会把入场动画的
+		 * scale 也算进去，尺寸偏小会让夹紧结果在右/下边缘多出几像素。
+		 */
+		var width = menu.offsetWidth;
+		var height = menu.offsetHeight;
+		var left = x;
+		var top = y;
+
+		if (left + width > vw - gap)
+			left = x - width;
+		if (top + height > vh - gap)
+			top = y - height;
+
+		left = Math.max(gap, Math.min(left, vw - width - gap));
+		top = Math.max(gap, Math.min(top, vh - height - gap));
+
+		menu.style.left = Math.round(left) + 'px';
+		menu.style.top = Math.round(top) + 'px';
+		menu.style.visibility = '';
+	},
+
 	show_context_menu: function (ev, item) {
 		var self = this;
-		var menu = document.getElementById('fm_ctx_menu');
+		var old = document.getElementById('fm_ctx_menu');
 
-		if (menu)
-			menu.parentNode.removeChild(menu);
+		if (old)
+			old.parentNode.removeChild(old);
 
-		var entries = [];
+		/*
+		 * 菜单项分四组，组间用分隔线：操作（打开/下载…）｜ 新建（仅目录）｜ 整理（复制到/移动到/压缩/解压）｜ 属性/重命名/权限/删除。
+		 * 删除项标 .is-danger，样式里用危险色区分。
+		 */
+		var groups = [];
 		var is_dir = item.type === 'directory';
 
 		if (is_dir) {
-			entries.push([ _('Open'), function () { self.refresh(item.path); } ]);
-			entries.push([ _('Upload files'), function () { self.do_upload(item.path); } ]);
-			entries.push([ _('New folder'), function () { self.prompt_create(item.path, 'dir'); } ]);
-			entries.push([ _('New file'), function () { self.prompt_create(item.path, 'file'); } ]);
-			entries.push([ _('Copy to'), function () { self.prompt_transfer(item, false); } ]);
-			entries.push([ _('Move to'), function () { self.prompt_transfer(item, true); } ]);
-			entries.push([ _('Compress'), function () { self.do_archive(item); } ]);
+			groups.push([
+				[ _('Open'), function () { self.refresh(item.path); }, false ]
+			]);
+			groups.push([
+				[ _('Upload files'), function () { self.do_upload(item.path); }, false ],
+				[ _('New folder'), function () { self.prompt_create(item.path, 'dir'); }, false ],
+				[ _('New file'), function () { self.prompt_create(item.path, 'file'); }, false ]
+			]);
+			groups.push([
+				[ _('Copy to'), function () { self.prompt_transfer(item, false); }, false ],
+				[ _('Move to'), function () { self.prompt_transfer(item, true); }, false ],
+				[ _('Compress'), function () { self.do_archive(item); }, false ]
+			]);
 		}
 		else {
-			entries.push([ _('Open'), function () { self.open_item(item); } ]);
-			entries.push([ _('Download'), function () { self.do_download(item); } ]);
-			entries.push([ _('Copy to'), function () { self.prompt_transfer(item, false); } ]);
-			entries.push([ _('Move to'), function () { self.prompt_transfer(item, true); } ]);
+			groups.push([
+				[ _('Open'), function () { self.open_item(item); }, false ],
+				[ _('Download'), function () { self.do_download(item); }, false ]
+			]);
+			groups.push([
+				[ _('Copy to'), function () { self.prompt_transfer(item, false); }, false ],
+				[ _('Move to'), function () { self.prompt_transfer(item, true); }, false ]
+			]);
 			if (/\.(tar\.gz|tgz|zip)$/i.test(item.name))
-				entries.push([ _('Extract'), function () { self.do_extract(item); } ]);
-			entries.push([ _('Compress'), function () { self.do_archive(item); } ]);
+				groups[1].push([ _('Extract'), function () { self.do_extract(item); }, false ]);
+			groups[1].push([ _('Compress'), function () { self.do_archive(item); }, false ]);
 		}
 
-		entries.push([ _('Properties'), function () { self.show_properties(item); } ]);
-		entries.push([ _('Rename'), function () { self.prompt_rename(item); } ]);
-		entries.push([ _('Permissions'), function () { self.prompt_chmod(item); } ]);
-		entries.push([ _('Delete'), function () { self.confirm_delete(item); } ]);
-
-		menu = E('div', {
-			'id': 'fm_ctx_menu',
-			'style': 'position:fixed;z-index:9999;left:' + ev.clientX + 'px;top:' + ev.clientY +
-				'px;background:var(--background-color,#fff);border:1px solid var(--border-color,#ccc);' +
-				'border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.15);padding:4px;min-width:140px'
-		}, entries.map(function (entry) {
-			return E('button', {
-				'class': 'btn',
-				'style': 'display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px',
-				'click': function () {
-					menu.parentNode.removeChild(menu);
-					entry[1]();
-				}
-			}, entry[0]);
-		}));
-
-		document.body.appendChild(menu);
+		groups.push([
+			[ _('Properties'), function () { self.show_properties(item); }, false ],
+			[ _('Rename'), function () { self.prompt_rename(item); }, false ],
+			[ _('Permissions'), function () { self.prompt_chmod(item); }, false ],
+			[ _('Delete'), function () { self.confirm_delete(item); }, true ]
+		]);
 
 		var close = function () {
-			if (menu.parentNode)
+			if (menu && menu.parentNode)
 				menu.parentNode.removeChild(menu);
-			document.removeEventListener('click', close);
+			document.removeEventListener('mousedown', on_down, true);
+			document.removeEventListener('keydown', on_key, true);
+			window.removeEventListener('resize', close);
+			window.removeEventListener('scroll', on_scroll, true);
 		};
 
-		setTimeout(function () { document.addEventListener('click', close); }, 0);
+		/* 点在菜单外或按 Esc 关闭；点菜单内交给按钮 click 处理 */
+		var on_down = function (e) {
+			if (menu && menu.contains(e.target))
+				return;
+			close();
+		};
+
+		var on_key = function (e) {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				close();
+			}
+		};
+
+		/* 列表滚动或窗口尺寸变化后菜单位置会错位，直接关闭 */
+		var on_scroll = function (e) {
+			if (menu && e.target && menu.contains(e.target))
+				return;
+			close();
+		};
+
+		var menu_nodes = [];
+		groups.forEach(function (group, gi) {
+			if (gi > 0)
+				menu_nodes.push(E('div', { 'class': 'fm-context-menu-separator', 'role': 'separator' }));
+			group.forEach(function (entry) {
+				menu_nodes.push(E('button', {
+					'type': 'button',
+					'role': 'menuitem',
+					'class': 'fm-context-menu-item' + (entry[2] ? ' is-danger' : ''),
+					'click': function () {
+						close();
+						entry[1]();
+					}
+				}, E('span', {}, entry[0])));
+			});
+		});
+
+		var menu = E('div', {
+			'id': 'fm_ctx_menu',
+			'class': 'fm-context-menu',
+			'role': 'menu'
+		}, menu_nodes);
+
+		document.body.appendChild(menu);
+		this.position_context_menu(menu, ev.clientX, ev.clientY);
+
+		document.addEventListener('mousedown', on_down, true);
+		document.addEventListener('keydown', on_key, true);
+		window.addEventListener('resize', close);
+		window.addEventListener('scroll', on_scroll, true);
 	},
 
 	/* ---------------- 操作对话框 ---------------- */
