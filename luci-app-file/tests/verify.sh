@@ -96,7 +96,7 @@ chk "表头大小列居中（与数据一致）"   "awk '/\\.fm-detail-header > 
 chk "表头修改时间列居中（与数据一致）" "awk '/\\.fm-detail-header > div\\.fm-col-mtime \\.fm-sort-button/,/\\}/' '$CSS' | grep -q 'justify-content: center'"
 chk "表头修改时间可点击排序"         "grep -q \"sort_header(_('Modified'), 'mtime')\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "按修改时间排序逻辑存在"         "grep -q \"key === 'mtime'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "文件夹固定按名称升序（不随方向翻转）" "grep -q 'if (a_dir && b_dir)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'return a_dir ? -1 : 1' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
+chk "文件夹固定排在最后并按名称升序（不随方向翻转）" "grep -q 'if (a_dir && b_dir)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'return a_dir ? 1 : -1' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "中文与英文分开排序（含 CJK 判定）"  "grep -q 'function is_cjk_name' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'return ac ? 1 : -1' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "名称本地化自然排序（Intl.Collator）" "grep -q 'new Intl.Collator(.zh-CN., { numeric: true' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "切换文件夹时重置排序（回到名称升序）"  "grep -q 'if (new_path !== self.__state.path)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'self.__state.sort_key = .name.' '$APP/htdocs/luci-static/resources/view/file/overview.js'"
