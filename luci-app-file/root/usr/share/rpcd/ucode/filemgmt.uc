@@ -32,6 +32,9 @@ const MAX_TEXT_BYTES = 2 * 1024 * 1024;
  * 4KB 毫秒级返回；完整内容走 read_chunk 下载。
  */
 const MAX_BINARY_CHUNK = 4 * 1024;
+/* 脚本执行：最多运行 15 秒、采集输出最多 64KB，避免脚本挂死或刷爆内存 */
+const SCRIPT_TIMEOUT = 15;
+const SCRIPT_OUTPUT_LIMIT = 64 * 1024;
 
 /* ============================ 基础工具 ============================ */
 
@@ -692,6 +695,80 @@ function archive_member_rel(name) {
 	return join('/', stack);
 }
 
+/* 读取脚本首行（用于 shebang 判定），最多 256 字节 */
+function script_first_line(path) {
+	let fp = null;
+	try { fp = open(path, 'r'); } catch (e) { fp = null; }
+	if (fp == null)
+		return '';
+	let chunk = '';
+	try { chunk = fp.read(256) ?? ''; } catch (e) { chunk = ''; }
+	try { fp.close(); } catch (e) {}
+	let nl = index(chunk, '\n');
+	if (nl >= 0)
+		chunk = substr(chunk, 0, nl);
+	return trim(chunk);
+}
+
+/* 在候选路径里找第一个存在且可执行的常规文件（解释器） */
+function find_executable(cands) {
+	for (let c in cands) {
+		let st = null;
+		try { st = stat(c); } catch (e) { st = null; }
+		if (st != null && st.type == 'file' && (st.mode & 0o111) != 0)
+			return c;
+	}
+	return null;
+}
+
+/*
+ * 构造脚本执行命令（不含 timeout 与输出重定向）。
+ * 只接受脚本：首行 shebang（如 #!/bin/sh、#!/usr/bin/env lua）或脚本扩展名。
+ * shebang 行按空格拆成解释器路径 + 可选参数（兼容 #!/bin/sh /etc/rc.common），
+ * 全部 shell_quote 后执行；非脚本返回 error 码，由调用方翻译成中文提示。
+ */
+function script_run_command(path, ext) {
+	let first = script_first_line(path);
+	if (substr(first, 0, 2) == '#!') {
+		let line = trim(substr(first, 2));
+		if (line == '')
+			return { error: 'Unsupported script type' };
+		let toks = split(line, /\s+/);
+		let bin = toks[0];
+		if (bin == '')
+			return { error: 'Unsupported script type' };
+		let st = null;
+		try { st = stat(bin); } catch (e) { st = null; }
+		if (st == null || st.type != 'file' || (st.mode & 0o111) == 0)
+			return { error: 'Script interpreter not found' };
+		let cmd = shell_quote(bin);
+		for (let i = 1; i < length(toks); i++)
+			cmd += ' ' + shell_quote(toks[i]);
+		return { cmd: cmd + ' ' + shell_quote(path) };
+	}
+
+	let interp = null;
+	if (ext in { sh: 1, ash: 1, bash: 1, zsh: 1 })
+		interp = find_executable([ '/bin/sh' ]);
+	else if (ext == 'lua')
+		interp = find_executable([ '/usr/bin/lua', '/usr/bin/lua5.1' ]);
+	else if (ext == 'py')
+		interp = find_executable([ '/usr/bin/python3', '/usr/bin/python' ]);
+	else if (ext == 'pl')
+		interp = find_executable([ '/usr/bin/perl' ]);
+	else if (ext == 'rb')
+		interp = find_executable([ '/usr/bin/ruby' ]);
+	else if (ext == 'js')
+		interp = find_executable([ '/usr/bin/node' ]);
+	else if (ext == 'uc')
+		interp = find_executable([ '/usr/bin/ucode' ]);
+	else
+		return { error: 'Unsupported script type' };
+	if (interp == null)
+		return { error: 'Script interpreter not found' };
+	return { cmd: shell_quote(interp) + ' ' + shell_quote(path) };
+}
+
 /*
  * 递归复制（不跟随符号链接）：链复制成链，普通文件保留权限，目录保留权限。
  * dst 必须是尚不存在的新路径（copy_move 入口已检查），任意一步失败返回 false。
@@ -1081,6 +1158,60 @@ const methods = {
 				truncated,
 				binary: index(content, '\x00') >= 0,
 				mtime: st.mtime ?? 0
+			});
+		}
+	},
+
+	/*
+	 * 执行脚本：只接受常规的脚本文件（shebang 或脚本扩展名），以 root 身份运行，
+	 * 15 秒超时、输出最多采集 64KB（超出截断并标记 truncated）。stdout+stderr 合并，
+	 * 退出码由 popen close() 返回（timeout 超时为 124）。
+	 */
+	execute_script: {
+		args: { path: '' },
+		call: function(req) {
+			let path = normalize_path(req.args?.path);
+			if (!path)
+				return fail('Invalid path');
+			if (is_virtual_path(path) || is_virtual_entry(path))
+				return fail('Only virtual filesystems are read-only');
+			let st = null;
+			try { st = stat(path); } catch (e) { st = null; }
+			if (st == null || st.type != 'file')
+				return fail('Not a regular file');
+
+			let ext = get_ext(base_name(path));
+			let spec = script_run_command(path, ext);
+			if (spec.error)
+				return fail(spec.error);
+
+			let fp = null;
+			try { fp = popen('timeout ' + SCRIPT_TIMEOUT + ' ' + spec.cmd + ' 2>&1'); } catch (e) { fp = null; }
+			if (fp == null)
+				return fail('Execute failed');
+
+			let output = '';
+			let truncated = false;
+			let line;
+			while ((line = fp.read('line')) != null) {
+				if (length(output) + length(line) > SCRIPT_OUTPUT_LIMIT) {
+					let remain = SCRIPT_OUTPUT_LIMIT - length(output);
+					if (remain > 0)
+						output += substr(line, 0, remain);
+					truncated = true;
+					break;
+				}
+				output += line;
+			}
+			let code = null;
+			try { code = fp.close(); } catch (e) { code = null; }
+
+			return ok({
+				path,
+				output,
+				truncated,
+				exit_code: code,
+				timeout: code == 124
 			});
 		}
 	},

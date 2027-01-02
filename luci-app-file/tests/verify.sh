@@ -51,10 +51,10 @@ if command -v ucode >/dev/null 2>&1; then
 else
   echo "SKIP ucode -c（本机没有 ucode）"
 fi
-for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info package_install_start package_install_status; do
+for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info package_install_start package_install_status execute_script; do
   chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 done
-chk "导出 21 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 21 ]"
+chk "导出 22 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 22 ]"
 # ---- 2027-01-01 代码审计修复的回归断言 ----
 UC="$APP/root/usr/share/rpcd/ucode/filemgmt.uc"
 chk "normalize_path 字面消解 . 与 ..（防 /tmp/../proc 绕过只读）" "grep -q \"seg == '\\.\\.'\" '$UC' && grep -q 'pop(segs)' '$UC' && ! grep -q 'replace(path, /\\\\\\\\/g' '$UC'"
@@ -342,6 +342,23 @@ if [ -x /root/tplbuild/po2lmo/po2lmo ]; then
 else
   echo "SKIP po2lmo 比对（需要 /root/tplbuild/po2lmo/po2lmo）"
 fi
+
+
+# ---- 2027-01-02 r48：脚本执行 + 文本编辑光标/缩放 ----
+chk "后端新增 execute_script（22 个方法）" "grep -qE '^[[:space:]]execute_script: \\{' '$UC' && grep -q 'const SCRIPT_TIMEOUT = 15;' '$UC' && grep -q 'const SCRIPT_OUTPUT_LIMIT = 64 \\* 1024;' '$UC'"
+chk "execute_script 只执行常规文件并拒绝虚拟/符号链接路径" "awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_virtual_path(path) || is_virtual_entry(path)' && awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q \"st.type != 'file'\""
+chk "execute_script 支持 shebang 与脚本扩展名（拒绝非脚本）" "grep -q 'function script_run_command(path, ext)' '$UC' && grep -q \"substr(first, 0, 2) == '#!'\" '$UC' && grep -q \"return { error: 'Unsupported script type' };\" '$UC' && grep -q \"return { error: 'Script interpreter not found' };\" '$UC'"
+chk "execute_script 用 timeout 15 秒并合并 stderr、输出上限 64KB" "grep -q \"timeout ' + SCRIPT_TIMEOUT\" '$UC' && awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q '2>&1' && grep -q 'SCRIPT_OUTPUT_LIMIT' '$UC'"
+chk "execute_script 返回 exit_code/timeout/truncated" "awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q 'timeout: code == 124' && awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q 'exit_code: code' && awk '/^\\texecute_script: \\{/,/^\\t\\},/' '$UC' | grep -q 'truncated,'"
+chk "前端声明 execute_script RPC 与执行/结果对话框" "grep -q \"method: 'execute_script'\" '$OV' && grep -q 'open_execute_script: function' '$OV' && grep -q 'do_execute_script: function' '$OV' && grep -q 'show_execute_result: function' '$OV'"
+chk "右键菜单对脚本提供执行入口（apk/脚本/压缩包互不遮挡）" "grep -q 'function is_script_file(item)' '$OV' && grep -q \"_('Execute script')\" '$OV' && grep -q 'if (is_script_file(item))' '$OV' && grep -q 'groups\\[0\\].push' '$OV'"
+chk "脚本执行相关中文译文齐全" "grep -q 'msgid \"Execute script\"' '$PO' && grep -q 'msgstr \"执行脚本\"' '$PO' && grep -q 'msgid \"Script interpreter not found\"' '$PO' && grep -q 'msgid \"Script timed out after 15 seconds\"' '$PO' && grep -q 'msgid \"Unsupported script type\"' '$PO' && grep -q 'msgid \"Script finished\"' '$PO'"
+chk "文本弹窗内补 Argon token（.modal 与 .fm-dialog 共享），光标 caret-color 有值" "grep -q '^\\.fm-dialog,$' '$CSS' && grep -q '^\\.modal {' '$CSS' && awk '/^\\.fm-dialog,/,/^}/' '$CSS' | grep -q -- '--fm-text: var(--text-strong' && awk '/^\\.fm-dialog,/,/^}/' '$CSS' | grep -q -- '--fm-accent: var(--accent-fill'"
+chk "文本编辑器打开后聚焦并设置光标（focus + setSelectionRange）" "awk '/^\\topen_text: function \\(item\\)/,/^\\t\\},/' '$OV' | grep -q 'area.focus();' && awk '/^\\topen_text: function \\(item\\)/,/^\\t\\},/' '$OV' | grep -q 'area.setSelectionRange(0, 0);'"
+chk "编辑框放大/缩小按钮与 5 档尺寸（改弹窗宽度与编辑区高度）" "grep -q 'var ZOOM_LEVELS = \\[' '$OV' && grep -q 'function apply_zoom()' '$OV' && grep -q 'function set_zoom(next)' '$OV' && grep -q 'modal_el.style.width = lvl.w;' '$OV' && grep -q 'editor.style.height = lvl.h;' '$OV' && grep -q 'fm-text-zoom-btn' '$OV'"
+chk "缩放选择记在 localStorage 并在关闭时恢复共享 .modal 宽度" "grep -q 'localStorage.getItem(.fm_text_zoom.)' '$OV' && grep -q 'localStorage.setItem(.fm_text_zoom.' '$OV' && grep -q 'modal_el.style.width = .' '$OV' && grep -q 'modal_el.style.maxWidth = .' '$OV'"
+chk "缩放按钮禁用态与工具组样式存在" "grep -q '^\\.fm-text-tools {' '$CSS' && grep -q '^\\.fm-text-zoom-btn {' '$CSS' && grep -q 'zoom_out_btn.disabled = (zoom_index <= 0);' '$OV' && grep -q 'zoom_in_btn.disabled = (zoom_index >= ZOOM_LEVELS.length - 1);' '$OV'"
+chk "新增缩放/脚本文案中文译文" "grep -q 'msgid \"Zoom in\"' '$PO' && grep -q 'msgid \"Zoom out\"' '$PO' && grep -q 'msgstr \"放大编辑框\"' '$PO' && grep -q 'msgid \"Executing script\"' '$PO' && grep -q 'msgid \"Execute failed\"' '$PO'"
 
 echo
 echo "=== 合计 PASS=$PASS FAIL=$FAIL ==="

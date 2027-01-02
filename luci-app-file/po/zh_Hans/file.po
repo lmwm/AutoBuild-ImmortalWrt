@@ -1099,3 +1099,48 @@ msgstr "名称过长"
 msgid "Binary preview is not available for virtual files"
 msgstr "虚拟文件不支持二进制预览"
 
+msgid "Execute script"
+msgstr "执行脚本"
+
+msgid "Executing script"
+msgstr "正在执行脚本"
+
+msgid "Execute failed"
+msgstr "执行失败"
+
+msgid "Script finished"
+msgstr "脚本执行完成"
+
+msgid "Script exited with code"
+msgstr "脚本退出码"
+
+msgid "No output"
+msgstr "无输出"
+
+msgid "Unsupported script type"
+msgstr "不支持该类型的脚本"
+
+msgid "Script interpreter not found"
+msgstr "未找到脚本解释器"
+
+msgid "Script timed out after 15 seconds"
+msgstr "脚本超过 15 秒未结束，已终止"
+
+msgid "Only regular script files can be executed"
+msgstr "只能执行常规脚本文件"
+
+msgid "Output truncated"
+msgstr "输出已截断"
+
+msgid "Zoom in"
+msgstr "放大编辑框"
+
+msgid "Zoom out"
+msgstr "缩小编辑框"
+
+msgid "Font size"
+msgstr "字号"
+
+msgid "Run this script as root?"
+msgstr "确定以 root 身份执行此脚本吗？"
+

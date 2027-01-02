@@ -44,6 +44,13 @@ var callSaveText = rpc.declare({
 	expect: { '': {} }
 });
 
+var callExecuteScript = rpc.declare({
+	object: 'filemgmt',
+	method: 'execute_script',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
 var callReadBinary = rpc.declare({
 	object: 'filemgmt',
 	method: 'read_binary',
@@ -827,6 +834,25 @@ var TYPE_AUDIO_EXTS = {
 var TYPE_SCRIPT_EXTS = {
 	sh: 1, bash: 1, ash: 1, zsh: 1, lua: 1, py: 1, pl: 1, rb: 1, js: 1, php: 1
 };
+
+/*
+ * 是否提供「执行脚本」入口：脚本扩展名（含 ucode 的 uc），或无扩展名但属主有执行位
+ * 且后端预览标为文本的文件（/etc/init.d/* 这类带 shebang 的脚本，避免对二进制可执行文件
+ * 误显示）。最终是否可执行由后端按 shebang / 扩展名判定，非脚本会被拒绝并提示。
+ */
+function is_script_file(item) {
+	if (!item || item.type === 'directory' || item.special || item.virtual)
+		return false;
+	var ext = String(item.ext || '').toLowerCase();
+	if (ext === 'uc' || TYPE_SCRIPT_EXTS[ext])
+		return true;
+	if (ext === '' && item.preview === 'text' && /^[0-7]{3,4}$/.test(String(item.mode || ''))) {
+		var owner = parseInt(String(item.mode).charAt(String(item.mode).length - 3), 8);
+		if (owner & 1)
+			return true;
+	}
+	return false;
+}
 var TYPE_CONFIG_EXTS = {
 	conf: 1, cfg: 1, ini: 1, json: 1, xml: 1, yaml: 1, yml: 1, toml: 1, env: 1, list: 1
 };
@@ -1495,6 +1521,7 @@ return view.extend({
 			 * 这里同时观察 body 的 class 变化：一旦 modal-overlay-active 消失就清理。
 			 */
 			var closed = false;
+			var modal_el = null;
 			function cleanup() {
 				if (closed)
 					return;
@@ -1511,6 +1538,11 @@ return view.extend({
 				if (modal_observer) {
 					modal_observer.disconnect();
 					modal_observer = null;
+				}
+				if (modal_el) {
+					/* 恢复 LuCI 共享 .modal 的原始宽度，避免影响其它弹窗 */
+					modal_el.style.width = '';
+					modal_el.style.maxWidth = '';
 				}
 			}
 
@@ -1567,6 +1599,62 @@ return view.extend({
 				'for': 'fm_text_wrap'
 			}, [ wrap_box, E('span', {}, _('Wrap lines')) ]);
 
+			/*
+			 * 编辑框放大/缩小：5 档同时调整弹窗宽度与编辑区高度（默认第 2 档 640px/60vh），
+			 * 选择记在 localStorage['fm_text_zoom']，下次打开沿用；关闭时在 cleanup 里恢复
+			 * LuCI 共享 .modal 的原始宽度，避免影响其它弹窗。
+			 */
+			var ZOOM_LEVELS = [
+				{ w: 'min(480px, calc(100vw - 32px))', h: '40vh' },
+				{ w: 'min(640px, calc(100vw - 32px))', h: '60vh' },
+				{ w: 'min(820px, calc(100vw - 32px))', h: '70vh' },
+				{ w: 'min(1000px, calc(100vw - 32px))', h: '78vh' },
+				{ w: 'min(1200px, calc(100vw - 32px))', h: 'min(85vh, calc(100vh - 160px))' }
+			];
+			var zoom_index = 1;
+			try {
+				var stored_zoom = parseInt(window.localStorage.getItem('fm_text_zoom'), 10);
+				if (!isNaN(stored_zoom) && stored_zoom >= 0 && stored_zoom < ZOOM_LEVELS.length)
+					zoom_index = stored_zoom;
+			} catch (e) {}
+
+			var zoom_out_btn = E('button', {
+				'type': 'button',
+				'class': 'btn fm-text-zoom-btn',
+				'title': _('Zoom out'),
+				'aria-label': _('Zoom out'),
+				'click': function () { set_zoom(zoom_index - 1); }
+			}, '−');
+			var zoom_in_btn = E('button', {
+				'type': 'button',
+				'class': 'btn fm-text-zoom-btn',
+				'title': _('Zoom in'),
+				'aria-label': _('Zoom in'),
+				'click': function () { set_zoom(zoom_index + 1); }
+			}, '+');
+
+			function apply_zoom() {
+				var lvl = ZOOM_LEVELS[zoom_index];
+				editor.style.height = lvl.h;
+				if (modal_el) {
+					modal_el.style.width = lvl.w;
+					modal_el.style.maxWidth = lvl.w;
+				}
+				zoom_out_btn.disabled = (zoom_index <= 0);
+				zoom_in_btn.disabled = (zoom_index >= ZOOM_LEVELS.length - 1);
+				fit();
+			}
+
+			function set_zoom(next) {
+				if (next < 0)
+					next = 0;
+				if (next >= ZOOM_LEVELS.length)
+					next = ZOOM_LEVELS.length - 1;
+				zoom_index = next;
+				try { window.localStorage.setItem('fm_text_zoom', String(zoom_index)); } catch (e) {}
+				apply_zoom();
+			}
+
 			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
 			apply_wrap();
 			fit();
@@ -1606,10 +1694,19 @@ return view.extend({
 				E('p', {}, tip),
 				editor,
 				E('div', { 'class': 'fm-text-actions' }, [
-					wrap_label,
+					E('div', { 'class': 'fm-text-tools' }, [ wrap_label, zoom_out_btn, zoom_in_btn ]),
 					E('div', { 'class': 'fm-text-buttons' }, buttons)
 				])
 			]);
+			/* showModal 之后内容才挂到 .modal 上，此时再定位弹窗、套用缩放并聚焦编辑框 */
+			modal_el = editor.closest ? editor.closest('.modal') : null;
+			apply_zoom();
+			try {
+				area.focus();
+				area.setSelectionRange(0, 0);
+				area.scrollTop = 0;
+				sync_scroll();
+			} catch (e) {}
 		}).catch(function (e) {
 			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 		});
@@ -1911,6 +2008,66 @@ return view.extend({
 	},
 
 	/*
+	 * 执行脚本：确认对话框 → execute_script（后端 timeout 15 秒、输出最多 64KB）→
+	 * 结果对话框显示输出与退出码。以 root 运行，只对脚本文件（shebang 或脚本扩展名）开放。
+	 */
+	open_execute_script: function (item) {
+		var self = this;
+
+		ui.showModal(_('Execute script'), [
+			E('p', { 'class': 'fm-pkg-confirm-copy' }, _('Run this script as root?')),
+			E('table', { 'class': 'table fm-pkg-table' }, [
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Name')), E('td', {}, item.name) ]),
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Path')), E('td', {}, item.path) ]),
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Size')), E('td', {}, format_size(item.size)) ])
+			]),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-remove',
+					'click': function () {
+						ui.hideModal();
+						self.do_execute_script(item);
+					}
+				}, _('Execute script'))
+			])
+		]);
+	},
+
+	do_execute_script: function (item) {
+		var self = this;
+		ui.addNotification(null, E('p', {}, _('Executing script') + ' — ' + item.path), 'info');
+		callExecuteScript(item.path).then(function (res) {
+			if (!res || res.code !== 0) {
+				ui.addNotification(null, E('p', {}, backend_message(res, _('Execute failed'))), 'danger');
+				return;
+			}
+			self.show_execute_result(item, res.data || {});
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Execute failed')), 'danger');
+		});
+	},
+
+	show_execute_result: function (item, data) {
+		var code = data.exit_code;
+		var ok = (code === 0);
+		var status = data.timeout
+			? _('Script timed out after 15 seconds')
+			: (ok ? _('Script finished') : _('Script exited with code') + ' ' + (code == null ? '?' : code));
+		var out = data.output || '';
+		if (data.truncated)
+			out += '\n… (' + _('Output truncated') + ')';
+		ui.showModal(_('Execute script') + ' — ' + item.name, [
+			E('p', { 'class': 'fm-pkg-status ' + (ok && !data.timeout ? 'is-success' : 'is-error') }, status),
+			E('pre', { 'class': 'fm-pkg-log' }, out || _('No output')),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close'))
+			])
+		]);
+	},
+
+	/*
 	 * 图片/PDF/视频：浏览器要自己发 Range 请求拿流，走 RPC 拿不到流式响应，
 	 * 目前不提供内嵌预览，给提示 + 下载入口。
 	 */
@@ -2014,6 +2171,8 @@ return view.extend({
 			]);
 			if (/\.apk$/i.test(item.name))
 				groups[0].push([ _('Install package'), function () { self.open_package_install(item); }, false ]);
+			if (is_script_file(item))
+				groups[0].push([ _('Execute script'), function () { self.open_execute_script(item); }, false ]);
 			groups.push([
 				[ _('Copy to'), function () { self.prompt_transfer(item, false); }, false ],
 				[ _('Move to'), function () { self.prompt_transfer(item, true); }, false ]

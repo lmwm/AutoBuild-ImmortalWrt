@@ -1062,8 +1062,14 @@
 }
 
 .fm-context-menu,
-.fm-dialog {
-    /* 上下文菜单与对话框挂在 body 下、不在 .fm-page 内，需各自引用同一套 Argon token */
+.fm-dialog,
+.modal {
+    /*
+     * 上下文菜单与对话框挂在 body 下、不在 .fm-page 内，需各自引用同一套 Argon token。
+     * LuCI ui.showModal 渲染的弹窗挂在 .modal 下（文本编辑器、安装进度、执行结果等），
+     * 不在 .fm-dialog 内；不补这套 token 时 var(--fm-text) 等未定义，实测
+     * caret-color 计算值变成 rgba(0,0,0,0)，编辑框光标不可见。
+     */
     --fm-accent: var(--accent-fill, #596cd9);
     --fm-accent-text: var(--focus-ring, #3446ab);
     --fm-accent-soft: var(--dropdown-selected-bg, #e8ecff);
@@ -1080,6 +1086,9 @@
     --fm-danger-solid: #c73850;
     --fm-success: var(--success, #2dce89);
     --fm-warning: var(--warning, #fb6340);
+}
+
+.fm-dialog {
     opacity: 1;
     font-family: var(--font-family-sans-serif, "Segoe UI", "Microsoft YaHei", sans-serif);
 }
@@ -1787,6 +1796,29 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+}
+
+/* 底部左侧工具组：自动换行 + 放大/缩小编辑框 */
+.fm-text-tools {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fm-text-zoom-btn {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.fm-text-zoom-btn:disabled {
+    opacity: .45;
+    cursor: default;
 }
 
 .fm-text-editor {
