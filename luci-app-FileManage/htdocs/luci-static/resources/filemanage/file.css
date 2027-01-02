@@ -1817,7 +1817,7 @@
     gap: 6px;
 }
 
-/* 底部左侧工具组：自动换行 + 放大/缩小编辑框 */
+/* 底部左侧工具组：自动换行 */
 .fm-text-tools {
     display: inline-flex;
     align-items: center;
@@ -1825,11 +1825,11 @@
     gap: 8px;
 }
 
-.fm-text-zoom-hint {
-    color: var(--fm-muted);
-    font-size: 11px;
+/* 文本弹窗标题栏：可双击在默认大小与网页全屏之间切换 */
+.fm-text-title {
+    cursor: pointer;
     user-select: none;
-    white-space: nowrap;
+    -webkit-user-select: none;
 }
 
 .fm-text-editor {
@@ -2810,75 +2810,4 @@
 
 .fm-dir-picker-actions {
     margin-top: 10px;
-}
-
-/* ===== 文本弹窗边缘拖拽缩放把手 ===== */
-.fm-resize-handle {
-    position: absolute;
-    z-index: 30;
-    touch-action: none;
-}
-
-.fm-resize-e {
-    top: 10px;
-    right: -5px;
-    bottom: 10px;
-    width: 12px;
-    cursor: ew-resize;
-}
-
-.fm-resize-w {
-    top: 10px;
-    left: -5px;
-    bottom: 10px;
-    width: 12px;
-    cursor: ew-resize;
-}
-
-.fm-resize-s {
-    left: 10px;
-    right: 10px;
-    bottom: -5px;
-    height: 12px;
-    cursor: ns-resize;
-}
-
-.fm-resize-se {
-    right: -5px;
-    bottom: -5px;
-    width: 18px;
-    height: 18px;
-    cursor: nwse-resize;
-}
-
-.fm-resize-sw {
-    left: -5px;
-    bottom: -5px;
-    width: 18px;
-    height: 18px;
-    cursor: nesw-resize;
-}
-
-.fm-resize-n {
-    left: 10px;
-    right: 10px;
-    top: -5px;
-    height: 12px;
-    cursor: ns-resize;
-}
-
-.fm-resize-ne {
-    right: -5px;
-    top: -5px;
-    width: 18px;
-    height: 18px;
-    cursor: nesw-resize;
-}
-
-.fm-resize-nw {
-    left: -5px;
-    top: -5px;
-    width: 18px;
-    height: 18px;
-    cursor: nwse-resize;
 }

@@ -1159,6 +1159,6 @@ msgstr "完成"
 msgid "Ctrl + mouse wheel to zoom"
 msgstr "按住 Ctrl 滚动鼠标滚轮缩放"
 
-msgid "Drag window edges to resize"
-msgstr "拖动窗口边缘缩放"
+msgid "Double-click title bar to maximize or restore"
+msgstr "双击标题栏放大或还原"
 

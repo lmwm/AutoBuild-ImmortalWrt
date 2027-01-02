@@ -1522,6 +1522,7 @@ return view.extend({
 			 */
 			var closed = false;
 			var modal_el = null;
+			var title_el = null;
 			function cleanup() {
 				if (closed)
 					return;
@@ -1531,13 +1532,10 @@ return view.extend({
 					ro = null;
 				}
 				window.removeEventListener('resize', fit);
-				if (drag_cleanup)
-					drag_cleanup();
-				resize_handles.forEach(function (h) {
-					if (h && h.parentNode)
-						h.parentNode.removeChild(h);
-				});
-				resize_handles.length = 0;
+				if (title_el) {
+					title_el.removeEventListener('dblclick', on_title_dblclick);
+					title_el = null;
+				}
 				if (paint_timer) {
 					clearTimeout(paint_timer);
 					paint_timer = null;
@@ -1550,8 +1548,16 @@ return view.extend({
 					/* 恢复 LuCI 共享 .modal 的原始样式，避免影响其它弹窗 */
 					modal_el.style.width = '';
 					modal_el.style.maxWidth = '';
+					modal_el.style.height = '';
+					modal_el.style.maxHeight = '';
+					modal_el.style.margin = '';
 					modal_el.style.position = '';
 					modal_el.style.top = '';
+				}
+				if (editor) {
+					editor.style.height = '';
+					editor.style.flex = '';
+					editor.style.minHeight = '';
 				}
 			}
 
@@ -1611,118 +1617,44 @@ return view.extend({
 			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
 
 			/*
-			 * 窗口边缘/角落拖拽缩放（无按键）：在 .modal 上挂 8 个透明把手（四边+四角），
-			 * 指针按下后连续调整弹窗宽度与编辑区高度，不设档位、无过渡动画；窗口保持居中，
-			 * 左右边拖动时宽度按 2*dx 变化让边缘跟随指针；上边拖动时同步下移弹窗以固定底边。
-			 * 尺寸记在 localStorage['fm_text_w']/['fm_text_h']，下次打开沿用；
-			 * 关闭时 cleanup 移除把手并恢复共享 .modal 的样式，避免影响其它弹窗。
+			 * 默认以小窗口打开（沿用 LuCI 默认 640px 宽、编辑区 60vh），不提供拖拽/滚轮缩放。
+			 * 双击标题栏在「默认大小」与「网页全屏」之间切换：全屏时弹窗占满视口（四周 16px），
+			 * 编辑区用 flex 撑满剩余高度；还原时清空内联样式回到默认尺寸。
 			 */
-			var MIN_W = 360;
-			var MIN_EDITOR_H = 120;
-			var resize_handles = [];
-			var drag_cleanup = null;
+			var expanded = false;
 
-			function max_modal_w() {
-				return Math.max(MIN_W, (window.innerWidth || 1440) - 32);
-			}
-			function max_editor_h() {
-				return Math.max(MIN_EDITOR_H, (window.innerHeight || 900) - 200);
-			}
-
-			function apply_size(w, h) {
+			function apply_expanded() {
 				if (!modal_el)
 					return;
-				w = Math.round(w);
-				h = Math.round(h);
-				w = Math.max(MIN_W, Math.min(w, max_modal_w()));
-				h = Math.max(MIN_EDITOR_H, Math.min(h, max_editor_h()));
-				modal_el.style.width = w + 'px';
-				modal_el.style.maxWidth = max_modal_w() + 'px';
-				editor.style.height = h + 'px';
+				if (expanded) {
+					modal_el.style.width = 'calc(100vw - 32px)';
+					modal_el.style.maxWidth = 'calc(100vw - 32px)';
+					modal_el.style.height = 'calc(100vh - 32px)';
+					modal_el.style.maxHeight = 'calc(100vh - 32px)';
+					modal_el.style.margin = '16px auto';
+					editor.style.height = 'auto';
+					editor.style.flex = '1 1 auto';
+					editor.style.minHeight = '0';
+				}
+				else {
+					modal_el.style.width = '';
+					modal_el.style.maxWidth = '';
+					modal_el.style.height = '';
+					modal_el.style.maxHeight = '';
+					modal_el.style.margin = '';
+					editor.style.height = '';
+					editor.style.flex = '';
+					editor.style.minHeight = '';
+				}
 				fit();
 			}
 
-			function persist_size() {
-				if (!modal_el)
+			function on_title_dblclick(ev) {
+				if (ev.target && ev.target.closest && ev.target.closest('button, a, input'))
 					return;
-				try {
-					window.localStorage.setItem('fm_text_w', String(Math.round(modal_el.getBoundingClientRect().width)));
-					window.localStorage.setItem('fm_text_h', String(Math.round(editor.getBoundingClientRect().height)));
-				} catch (e) {}
+				expanded = !expanded;
+				apply_expanded();
 			}
-
-			function add_resize_handle(dir) {
-				var handle = E('div', { 'class': 'fm-resize-handle fm-resize-' + dir, 'aria-hidden': 'true' });
-				handle.addEventListener('pointerdown', function (ev) {
-					if (ev.button !== undefined && ev.button !== 0)
-						return;
-					if (!modal_el)
-						return;
-					ev.preventDefault();
-					ev.stopPropagation();
-					var rect = modal_el.getBoundingClientRect();
-					var startW = rect.width;
-					var startH = editor.getBoundingClientRect().height;
-					var startRectTop = rect.top;
-					var startTopOffset = parseFloat(modal_el.style.top) || 0;
-					var startX = ev.clientX;
-					var startY = ev.clientY;
-					var horiz = dir.indexOf('e') >= 0 ? 1 : (dir.indexOf('w') >= 0 ? -1 : 0);
-					var vert = dir.indexOf('s') >= 0 ? 1 : (dir.indexOf('n') >= 0 ? -1 : 0);
-					var prevUserSelect = document.body.style.userSelect;
-					document.body.style.userSelect = 'none';
-					try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
-
-					function on_move(mv) {
-						var dx = mv.clientX - startX;
-						var dy = mv.clientY - startY;
-						if (horiz !== 0) {
-							var nw = startW + horiz * 2 * dx;
-							var maxW = max_modal_w();
-							if (nw < MIN_W) nw = MIN_W;
-							if (nw > maxW) nw = maxW;
-							modal_el.style.width = Math.round(nw) + 'px';
-							modal_el.style.maxWidth = Math.round(maxW) + 'px';
-						}
-						if (vert !== 0) {
-							var nh = startH + (vert === 1 ? dy : -dy);
-							var maxH = max_editor_h();
-							if (vert === -1 && nh > startH + startRectTop)
-								nh = startH + startRectTop;
-							if (nh < MIN_EDITOR_H) nh = MIN_EDITOR_H;
-							if (nh > maxH) nh = maxH;
-							editor.style.height = Math.round(nh) + 'px';
-							if (vert === -1)
-								modal_el.style.top = Math.round(startTopOffset - (nh - startH)) + 'px';
-						}
-						fit();
-					}
-					function on_end(mv) {
-						if (mv && mv.pointerId !== undefined) {
-							try { handle.releasePointerCapture(mv.pointerId); } catch (e) {}
-						}
-						handle.removeEventListener('pointermove', on_move);
-						handle.removeEventListener('pointerup', on_end);
-						handle.removeEventListener('pointercancel', on_end);
-						document.body.style.userSelect = prevUserSelect;
-						drag_cleanup = null;
-						persist_size();
-					}
-					drag_cleanup = function () {
-						handle.removeEventListener('pointermove', on_move);
-						handle.removeEventListener('pointerup', on_end);
-						handle.removeEventListener('pointercancel', on_end);
-						document.body.style.userSelect = prevUserSelect;
-						drag_cleanup = null;
-					};
-					handle.addEventListener('pointermove', on_move);
-					handle.addEventListener('pointerup', on_end);
-					handle.addEventListener('pointercancel', on_end);
-				});
-				resize_handles.push(handle);
-				return handle;
-			}
-			var zoom_hint = E('span', { 'class': 'fm-text-zoom-hint' }, _('Drag window edges to resize'));
 			apply_wrap();
 			fit();
 
@@ -1761,23 +1693,20 @@ return view.extend({
 				E('p', {}, tip),
 				editor,
 				E('div', { 'class': 'fm-text-actions' }, [
-					E('div', { 'class': 'fm-text-tools' }, [ wrap_label, zoom_hint ]),
+					E('div', { 'class': 'fm-text-tools' }, [ wrap_label ]),
 					E('div', { 'class': 'fm-text-buttons' }, buttons)
 				])
 			]);
-			/* showModal 之后内容才挂到 .modal 上，此时再定位弹窗、装拖拽把手、恢复尺寸并聚焦编辑框 */
+			/* showModal 之后内容才挂到 .modal 上，此时给标题栏挂双击放大/还原并聚焦编辑框 */
 			modal_el = editor.closest ? editor.closest('.modal') : null;
 			if (modal_el) {
-				['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(function (dir) {
-					modal_el.appendChild(add_resize_handle(dir));
-				});
-				modal_el.style.position = 'relative';
-				var saved_w = parseFloat(window.localStorage.getItem('fm_text_w'));
-				var saved_h = parseFloat(window.localStorage.getItem('fm_text_h'));
-				if (!isNaN(saved_w) && saved_w > 0 && !isNaN(saved_h) && saved_h > 0)
-					apply_size(saved_w, saved_h);
-				else
-					fit();
+				title_el = modal_el.querySelector('h4');
+				if (title_el) {
+					title_el.classList.add('fm-text-title');
+					title_el.title = _('Double-click title bar to maximize or restore');
+					title_el.addEventListener('dblclick', on_title_dblclick);
+				}
+				fit();
 			}
 			try {
 				area.focus();
