@@ -976,6 +976,9 @@ msgstr "执行"
 msgid "Wrap lines"
 msgstr "自动换行"
 
+msgid "JSON formatted"
+msgstr "已格式化"
+
 msgid "Compressed"
 msgstr "已压缩"
 

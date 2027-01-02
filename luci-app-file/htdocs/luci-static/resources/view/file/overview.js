@@ -259,6 +259,186 @@ function format_time(ts) {
 		' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
+/* ==================== 文本高亮与 JSON 美化 ==================== */
+
+/*
+ * 文本查看器的轻量语法着色（不引第三方库，纯字符串扫描）。
+ *
+ * 只做「注释 + 字符串 + 数字 + 键」四类标识，够区分注释与正常代码即可：
+ *   - 行注释：//、#、--、;（; 仅 .ini/.conf/.cfg/.properties 生效，避免误伤 C 系代码）
+ *   - 块注释：/* *\/、<!-- -->、{# #}
+ *   - 字符串：单引号、双引号、反引号（支持转义；不在字符串内识别注释）
+ *   - 数字：独立词边界处的整数/小数/十六进制
+ *   - JSON 键：形如 "key": 的字符串（含 JSONC 注释）
+ * 识别不出类型时按普通文本输出，保证「所见即原文」。
+ *
+ * 输出是 HTML 字符串：原文本一律做 HTML 转义，再加 <span class="fm-hl-*"> 包裹。
+ */
+var HL_EXT_KIND = {
+	// 行注释家族
+	sh: 'hash', bash: 'hash', ash: 'hash', zsh: 'hash', ini: 'hash', conf: 'hash', cfg: 'hash',
+	env: 'hash', service: 'hash', socket: 'hash', unit: 'hash', properties: 'hash',
+	lua: 'dash', sql: 'dash', ada: 'dash',
+	js: 'slash', c: 'slash', h: 'slash', java: 'slash', css: 'slash', scss: 'slash', less: 'slash',
+	json: 'slash', jsonc: 'slash', php: 'slash', go: 'slash', rs: 'slash', ts: 'slash',
+	py: 'slash', rb: 'slash', pl: 'slash',
+	html: 'html', htm: 'html', xml: 'html', svg: 'html', md: 'html', markdown: 'html',
+	txt: 'hash', log: 'hash', csv: 'hash'
+};
+var HL_SEMI_EXTS = { ini: 1, conf: 1, cfg: 1, properties: 1 };
+
+function hl_escape(s) {
+	return String(s == null ? '' : s)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;');
+}
+
+/*
+ * 扫描文本生成 HTML。kind 由扩展名决定注释风格；未识别的扩展名给 'auto'，
+ * 尝试识别最常见的 // 与 # 注释。
+ */
+function highlight_text(text, ext) {
+	var src = String(text == null ? '' : text);
+	var kind = HL_EXT_KIND[String(ext || '').toLowerCase()] || 'auto';
+	var semis = !!HL_SEMI_EXTS[String(ext || '').toLowerCase()];
+	var out = '';
+	var i = 0;
+	var n = src.length;
+
+	function push(cls, raw) {
+		if (cls)
+			out += '<span class="fm-hl-' + cls + '">' + hl_escape(raw) + '</span>';
+		else
+			out += hl_escape(raw);
+	}
+
+	while (i < n) {
+		var c = src.charAt(i);
+		var two = src.substr(i, 2);
+
+		/* ---- 块注释 ---- */
+		if (kind === 'html' && src.substr(i, 4) === '<!--') {
+			var endh = src.indexOf('-->', i + 4);
+			var e2 = endh < 0 ? n : endh + 3;
+			push('comment', src.slice(i, e2));
+			i = e2;
+			continue;
+		}
+		if (src.substr(i, 2) === '{#' && (kind === 'auto' || kind === 'html' || kind === 'hash')) {
+			var endb = src.indexOf('#}', i + 2);
+			var e3 = endb < 0 ? n : endb + 2;
+			push('comment', src.slice(i, e3));
+			i = e3;
+			continue;
+		}
+		if (src.substr(i, 2) === '/*' && (kind === 'slash' || kind === 'auto' || kind === 'html')) {
+			var endc = src.indexOf('*/', i + 2);
+			var e4 = endc < 0 ? n : endc + 2;
+			push('comment', src.slice(i, e4));
+			i = e4;
+			continue;
+		}
+
+		/* ---- 行注释 ---- */
+		var is_line = false;
+		if (src.substr(i, 2) === '//' && (kind === 'slash' || kind === 'auto'))
+			is_line = true;
+		else if (c === '#' && (kind === 'hash' || kind === 'auto' || kind === 'html'))
+			is_line = true;
+		else if (src.substr(i, 2) === '--' && (kind === 'dash' || kind === 'auto'))
+			is_line = true;
+		else if (c === ';' && semis && kind === 'hash')
+			is_line = true;
+
+		if (is_line) {
+			var nl = src.indexOf('\n', i);
+			var e5 = nl < 0 ? n : nl;
+			push('comment', src.slice(i, e5));
+			i = e5;
+			continue;
+		}
+
+		/* ---- 字符串（内部不解析注释） ---- */
+		if (c === '"' || c === "'" || c === '`') {
+			var quote = c;
+			var j = i + 1;
+			while (j < n) {
+				var ch = src.charAt(j);
+				if (ch === '\\') {
+					j += 2;
+					continue;
+				}
+				if (ch === quote) {
+					j++;
+					break;
+				}
+				if (ch === '\n' && quote !== '`')
+					break;
+				j++;
+			}
+			var raw = src.slice(i, j);
+			/* JSON / 对象键：后面紧跟冒号（允许空白） */
+			var rest = src.slice(j, j + 40);
+			var is_key = /^\s*:/.test(rest) && (kind === 'slash' || kind === 'auto' || kind === 'dash' || kind === 'hash');
+			push(is_key ? 'key' : 'string', raw);
+			i = j;
+			continue;
+		}
+
+		/* ---- 数字（带词边界） ---- */
+		if (/[0-9]/.test(c)) {
+			var prev = i > 0 ? src.charAt(i - 1) : '';
+			if (!/[A-Za-z0-9_$.\-]/.test(prev)) {
+				var m = /^(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)/.exec(src.slice(i));
+				if (m) {
+					push('number', m[0]);
+					i += m[0].length;
+					continue;
+				}
+			}
+		}
+
+		/* ---- 普通字符：连续收集直到可能开始特殊结构，减少 span 数量 ---- */
+		var start = i;
+		i++;
+		while (i < n) {
+			var cc = src.charAt(i);
+			if (cc === '"' || cc === "'" || cc === '`' || cc === '#' || (cc >= '0' && cc <= '9'))
+				break;
+			if (cc === ';' && semis && kind === 'hash')
+				break;
+			if (src.substr(i, 2) === '/*' || src.substr(i, 2) === '//' || src.substr(i, 2) === '--')
+				break;
+			if (kind === 'html' && src.substr(i, 4) === '<!--')
+				break;
+			i++;
+		}
+		out += hl_escape(src.slice(start, i));
+	}
+
+	return out;
+}
+
+/*
+ * JSON 美化：只对合法 JSON 生效（JSON.parse 成功），输出 2 空格缩进的规范化文本。
+ * 带注释的 JSONC 或语法错误的文件保持原文，由 highlight_text 着色。
+ * 返回 null 表示不是合法 JSON。
+ */
+function format_json_text(text) {
+	var source = String(text == null ? '' : text);
+	if (!/^\s*[\[{]/.test(source))
+		return null;
+	try {
+		var parsed = JSON.parse(source);
+		return JSON.stringify(parsed, null, 2);
+	}
+	catch (e) {
+		return null;
+	}
+}
+
 
 /* 各具体类型的扩展名集合（全部小写，与后端 get_ext 的输出一致） */
 var TYPE_ARCHIVE_EXTS = {
@@ -819,6 +999,11 @@ return view.extend({
 	 * - 「自动换行」复选框：默认开启（等价 textarea 默认的软换行）；取消后设 wrap="off"
 	 *   并允许横向滚动，长行不会在视口边缘被折断，便于查看对齐的配置/日志。
 	 *   用户上次的选择记在 localStorage，下次打开沿用。
+	 * - 语法着色：高亮层 pre 与透明 textarea 叠加（textarea 负责输入/光标/选择，
+	 *   pre 负责显示着色文本）。两层字体、行高、内边距、tab-size、换行方式完全一致；
+	 *   textarea 滚动时同步 pre 的 scrollTop/scrollLeft，保证对齐。
+	 * - JSON 美化：合法 JSON 先按 2 空格缩进格式化显示（保存即写回格式化文本）；
+	 *   带注释的 JSONC 或语法错误保持原文，只做着色。
 	 */
 	open_text: function (item) {
 		var self = this;
@@ -837,14 +1022,79 @@ return view.extend({
 			}
 
 			var readonly = !!data.truncated || !!data.virtual || !!item.virtual;
+			var ext = String(item.ext || '').toLowerCase();
+
+			var content = data.content;
+			var json_formatted = false;
+			if (ext === 'json' && !data.truncated) {
+				var pretty = format_json_text(content);
+				if (pretty != null && pretty !== content) {
+					content = pretty;
+					json_formatted = true;
+				}
+			}
 
 			var area = E('textarea', {
 				'id': 'fm_text_editor',
-				'class': 'cbi-input-textarea fm-text-area',
-				'style': 'width:100%;height:60vh;font-family:Consolas,monospace',
+				'class': 'fm-code-input',
+				'spellcheck': 'false',
+				'autocapitalize': 'off',
+				'autocomplete': 'off',
+				'autocorrect': 'off',
 				'readonly': readonly ? 'readonly' : null
 			});
-			area.value = data.content;
+			area.value = content;
+
+			var pre = E('pre', {
+				'id': 'fm_text_highlight',
+				'class': 'fm-code-highlight',
+				'aria-hidden': 'true'
+			});
+
+			var HL_LIMIT = 512 * 1024;
+
+			/*
+			 * 着色层与输入层对齐：textarea 出现滚动条时 clientWidth 会变小，
+			 * 若 pre 仍是 width:100%，换行宽度就与 textarea 不一致。这里把 pre 的
+			 * 宽度同步为 textarea 的 clientWidth（含 padding、不含滚动条），
+			 * 两层字体/行高/内边距/tab-size 相同，换行位置就一致。
+			 */
+			function fit() {
+				var w = area.clientWidth;
+				if (w > 0)
+					pre.style.width = w + 'px';
+				sync_scroll();
+			}
+
+			function paint() {
+				if (area.value.length > HL_LIMIT)
+					pre.textContent = area.value;
+				else
+					pre.innerHTML = highlight_text(area.value, ext);
+			}
+			paint();
+
+			var paint_timer = null;
+			area.addEventListener('input', function () {
+				if (paint_timer)
+					clearTimeout(paint_timer);
+				paint_timer = setTimeout(function () {
+					paint_timer = null;
+					paint();
+					fit();
+				}, 120);
+			});
+
+			function sync_scroll() {
+				pre.scrollTop = area.scrollTop;
+				pre.scrollLeft = area.scrollLeft;
+			}
+			area.addEventListener('scroll', sync_scroll);
+
+			if (typeof window.ResizeObserver === 'function') {
+				try { new window.ResizeObserver(fit).observe(area); } catch (e) {}
+			}
+			window.addEventListener('resize', fit);
 
 			var wrap_box = E('input', {
 				'type': 'checkbox',
@@ -859,32 +1109,43 @@ return view.extend({
 			function apply_wrap() {
 				if (wrap_box.checked) {
 					area.setAttribute('wrap', 'soft');
-					area.style.whiteSpace = '';
+					area.style.whiteSpace = 'pre-wrap';
 					area.style.overflowX = '';
+					pre.style.whiteSpace = 'pre-wrap';
+					pre.style.overflowX = '';
 				}
 				else {
 					area.setAttribute('wrap', 'off');
 					area.style.whiteSpace = 'pre';
 					area.style.overflowX = 'auto';
+					pre.style.whiteSpace = 'pre';
+					pre.style.overflowX = '';
 				}
+				sync_scroll();
+				fit();
 			}
 
 			wrap_box.addEventListener('change', function () {
 				apply_wrap();
 				try { window.localStorage.setItem('fm_text_wrap', wrap_box.checked ? '1' : '0'); } catch (e) {}
 			});
-			apply_wrap();
 
 			var wrap_label = E('label', {
 				'class': 'fm-text-wrap-toggle',
 				'for': 'fm_text_wrap'
 			}, [ wrap_box, E('span', {}, _('Wrap lines')) ]);
 
+			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
+			apply_wrap();
+			fit();
+
 			var tip = item.path;
 			if (data.truncated)
 				tip += '  (' + _('Content truncated') + ')';
 			if (readonly && !data.truncated)
 				tip += '  (' + _('Read-only') + ')';
+			if (json_formatted)
+				tip += '  (' + _('JSON formatted') + ')';
 
 			var buttons = [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')) ];
 
@@ -908,7 +1169,7 @@ return view.extend({
 
 			ui.showModal(item.name, [
 				E('p', {}, tip),
-				area,
+				editor,
 				E('div', { 'class': 'fm-text-actions' }, [
 					wrap_label,
 					E('div', { 'class': 'fm-text-buttons' }, buttons)

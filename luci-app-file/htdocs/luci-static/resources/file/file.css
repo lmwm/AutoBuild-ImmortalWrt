@@ -1536,6 +1536,108 @@
     resize: vertical;
 }
 
+/* ===== 代码查看器：着色层 + 透明输入层叠加 ===== */
+.fm-code-editor {
+    position: relative;
+    width: 100%;
+    height: 60vh;
+    min-height: 180px;
+    overflow: hidden;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-soft);
+}
+
+.fm-code-highlight,
+.fm-code-input {
+    box-sizing: border-box;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 0;
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    letter-spacing: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    -moz-tab-size: 4;
+    white-space: pre-wrap;
+}
+
+.fm-code-highlight {
+    z-index: 1;
+    overflow: hidden;
+    background: transparent;
+    color: var(--fm-text);
+    pointer-events: none;
+}
+
+.fm-code-input {
+    z-index: 2;
+    display: block;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--fm-text);
+    -webkit-text-fill-color: transparent;
+    resize: none;
+    overflow: auto;
+    outline: none;
+}
+
+/* 输入层滚动条出现时占右/下 17px 左右，着色层同步减掉内边距会错位；
+   用「隐滚动条但仍可滚动」：输入层保留原生滚动，着色层不显示滚动条（overflow hidden 由 JS 同步 scrollTop）。 */
+
+.fm-code-input::selection {
+    background: var(--fm-accent-soft);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+}
+
+.fm-code-input::placeholder {
+    color: var(--fm-muted);
+    -webkit-text-fill-color: var(--fm-muted);
+}
+
+/* 着色 token 颜色全部取自 Argon token，明暗主题自动跟随 */
+.fm-hl-comment {
+    color: #7a869a;
+    font-style: italic;
+}
+
+[data-argon-mode="dark"] .fm-hl-comment {
+    color: #8b949e;
+}
+
+.fm-hl-string {
+    color: #0a7d4e;
+}
+
+[data-argon-mode="dark"] .fm-hl-string {
+    color: #98c379;
+}
+
+.fm-hl-key {
+    color: #3446ab;
+}
+
+[data-argon-mode="dark"] .fm-hl-key {
+    color: #7aa2f7;
+}
+
+.fm-hl-number {
+    color: #b45309;
+}
+
+[data-argon-mode="dark"] .fm-hl-number {
+    color: #e5c07b;
+}
+
 .fm-text-actions {
     display: flex;
     align-items: center;

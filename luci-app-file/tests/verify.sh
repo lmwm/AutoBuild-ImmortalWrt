@@ -170,10 +170,21 @@ chk "新增文案已补中文翻译"                  "grep -q 'msgid \"Read-onl
 # ---- 2027-01-02 r37：文本查看自动换行开关 ----
 chk "文本弹窗有自动换行复选框（默认开启）"  "grep -q \"'id': 'fm_text_wrap'\" '$OV' && grep -q \"wrap_box.checked = stored_wrap !== '0';\" '$OV' && grep -q 'apply_wrap()' '$OV'"
 chk "关闭换行用 wrap=off 且 white-space:pre 可横向滚动" "grep -q \"area.setAttribute('wrap', 'off')\" '$OV' && grep -q \"area.style.whiteSpace = 'pre'\" '$OV' && grep -q \"area.style.overflowX = 'auto'\" '$OV'"
-chk "开启换行恢复 wrap=soft 软换行"          "grep -q \"area.setAttribute('wrap', 'soft')\" '$OV' && grep -q \"area.style.whiteSpace = ''\" '$OV'"
+chk "开启换行恢复 wrap=soft 软换行"          "grep -q \"area.setAttribute('wrap', 'soft')\" '$OV' && grep -q \"area.style.whiteSpace = 'pre-wrap'\" '$OV' && grep -q \"pre.style.whiteSpace = 'pre-wrap'\" '$OV'"
 chk "换行选择记在 localStorage"             "grep -q \"localStorage.setItem('fm_text_wrap'\" '$OV' && grep -q \"localStorage.getItem('fm_text_wrap')\" '$OV'"
 chk "换行开关有中文译文 Wrap lines→自动换行" "grep -q 'msgid \"Wrap lines\"' '$PO' && grep -q 'msgstr \"自动换行\"' '$PO'"
 chk "文本弹窗底部操作栏样式存在"            "grep -q '\\.fm-text-actions' '$CSS' && grep -q '\\.fm-text-wrap-toggle' '$CSS' && grep -q '\\.fm-text-wrap-check' '$CSS'"
+
+# ---- 2027-01-02 r38：文本查看语法着色与 JSON 美化 ----
+chk "存在 highlight_text 与 format_json_text"  "grep -q 'function highlight_text(text, ext)' '$OV' && grep -q 'function format_json_text(text)' '$OV'"
+chk "着色层 pre 与透明 textarea 叠加（fm-code-editor）" "grep -q \"'id': 'fm_text_highlight'\" '$OV' && grep -q \"'class': 'fm-code-highlight'\" '$OV' && grep -q \"'class': 'fm-code-input'\" '$OV' && grep -q \"'class': 'fm-code-editor'\" '$OV'"
+chk "着色层滚动同步与宽度对齐"              "grep -q 'pre.scrollTop = area.scrollTop' '$OV' && grep -q 'pre.style.width = w' '$OV' && grep -q 'function fit()' '$OV'"
+chk "JSON 合法时格式化 2 空格缩进"          "grep -q \"JSON.stringify(parsed, null, 2)\" '$OV' && grep -q \"ext === 'json'\" '$OV' && grep -q 'JSON formatted' '$OV'"
+chk "着色器转义 HTML 防注入"                "grep -q 'function hl_escape(s)' '$OV' && grep -q \"replace(/</g, '&lt;')\" '$OV' && grep -q \"replace(/>/g, '&gt;')\" '$OV'"
+chk "着色样式：注释/字符串/键/数字"          "grep -q '\\.fm-hl-comment' '$CSS' && grep -q '\\.fm-hl-string' '$CSS' && grep -q '\\.fm-hl-key' '$CSS' && grep -q '\\.fm-hl-number' '$CSS'"
+chk "编辑器字体行高 tab-size 一致"          "awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'tab-size: 4' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'white-space: pre-wrap' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'line-height: 1.55'"
+chk "高亮层不显示滚动条（overflow hidden）"  "awk '/\\.fm-code-highlight \\{/,/\\}/' '$CSS' | grep -q 'overflow: hidden' && awk '/\\.fm-code-input \\{/,/\\}/' '$CSS' | grep -q 'overflow: auto'"
+chk "JSON formatted 有中文译文"            "grep -q 'msgid \"JSON formatted\"' '$PO' && grep -q 'msgstr \"已格式化\"' '$PO'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
@@ -198,6 +209,31 @@ if command -v node >/dev/null 2>&1; then
   rm -f "$SORT_LOG"
 else
   echo "SKIP 排序引擎单元测试（本机没有 node）"
+fi
+
+# ---- 高亮 / JSON 格式化单元测试（Node 直接执行 overview.js 的高亮段）----
+if command -v node >/dev/null 2>&1; then
+  HL_LOG=/tmp/fm-highlight-test.log
+  if node "$HERE/highlight.test.js" "$APP/htdocs/luci-static/resources/view/file/overview.js" >"$HL_LOG" 2>&1; then
+    while IFS= read -r line; do
+      case "$line" in
+        "PASS "*) ok "高亮 ${line#PASS }" ;;
+      esac
+    done < "$HL_LOG"
+    grep -q '高亮单元测试：PASS=' "$HL_LOG" || bad "高亮单元测试未产出汇总"
+  else
+    while IFS= read -r line; do
+      case "$line" in
+        "PASS "*) ok "高亮 ${line#PASS }" ;;
+        "FAIL "*) bad "高亮 ${line#FAIL }" ;;
+      esac
+    done < "$HL_LOG"
+    tail -n 3 "$HL_LOG"
+    bad "高亮单元测试执行失败"
+  fi
+  rm -f "$HL_LOG"
+else
+  echo "SKIP 高亮单元测试（本机没有 node）"
 fi
 echo "== [5/5] 图标与翻译 =="
 ICON_DIR="$APP/htdocs/luci-static/resources/file/icons"
