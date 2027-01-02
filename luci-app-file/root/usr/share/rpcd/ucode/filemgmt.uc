@@ -642,6 +642,57 @@ function shell_quote(s) {
 }
 
 /*
+ * 列出归档成员名（tar -tzf / unzip -Z1）；失败返回 null。
+ * 用于解压前检查是否会覆盖目标目录里已有的同名文件。
+ */
+function list_archive_members(path) {
+	let cmd = '';
+	if (match(path, /\.(tar\.gz|tgz)$/i))
+		cmd = 'tar -tzf ' + shell_quote(path) + ' 2>/dev/null';
+	else if (match(path, /\.zip$/i))
+		cmd = 'unzip -Z1 ' + shell_quote(path) + ' 2>/dev/null';
+	else
+		return null;
+
+	let fp = null;
+	try { fp = popen(cmd); } catch (e) { fp = null; }
+	if (fp == null)
+		return null;
+
+	let names = [];
+	let line;
+	let guard = 0;
+	while ((line = fp.read('line')) != null && guard < 200000) {
+		let name = trim(line);
+		if (name != '')
+			push(names, name);
+		guard++;
+	}
+	fp.close();
+	return names;
+}
+
+/*
+ * 归档成员名 → 目标目录内的相对路径：去掉开头的 '/'、跳过 '.'，'..' 回退一级。
+ * 与 tar/unzip 的路径清理结果对齐（绝对路径被剥离开头 /，'../' 被跳过），
+ * 用于判断成员是否会落到目标目录里已存在的文件上。
+ */
+function archive_member_rel(name) {
+	let stack = [];
+	for (let seg in split(name, '/')) {
+		if (seg == '' || seg == '.')
+			continue;
+		if (seg == '..') {
+			if (length(stack) > 0)
+				pop(stack);
+			continue;
+		}
+		push(stack, seg);
+	}
+	return join('/', stack);
+}
+
+/*
  * 递归复制（不跟随符号链接）：链复制成链，普通文件保留权限，目录保留权限。
  * dst 必须是尚不存在的新路径（copy_move 入口已检查），任意一步失败返回 false。
  * ucode fs 的 writefile/symlink/mkdir/chmod 失败都返回 null，不抛异常，逐个检查返回值。
@@ -1077,6 +1128,7 @@ const methods = {
 			 */
 			let old_uid = (st != null) ? st.uid : null;
 			let old_gid = (st != null) ? st.gid : null;
+			let need_chown = old_uid != null && old_gid != null && (old_uid != 0 || old_gid != 0);
 
 			let tmp = `${target}.fm-tmp-${time()}`;
 			let wr = null;
@@ -1085,19 +1137,20 @@ const methods = {
 				try { unlink(tmp); } catch (e2) {}
 				return fail('Write file failed');
 			}
+			/*
+			 * chown 必须放在 chmod 之前：chown(2) 会清除 setuid/setgid 位，
+			 * 先 chmod 再 chown 会把原文件的 4755/6755 保存成 0755（r45 实测回归）。
+			 * 原属主/属组是 root 时临时文件本就是 root，无需 chown；
+			 * 若文件系统不支持属主修改（FUSE/NTFS 等），失败也不阻断保存。
+			 */
+			if (need_chown) {
+				try { chown(tmp, old_uid, old_gid); } catch (e) {}
+			}
 			let cr = null;
 			try { cr = chmod(tmp, mode); } catch (e) { cr = null; }
 			if (cr == null) {
 				try { unlink(tmp); } catch (e2) {}
 				return fail('Write file failed');
-			}
-			if (old_uid != null && old_gid != null) {
-				let co = null;
-				try { co = chown(tmp, old_uid, old_gid); } catch (e) { co = null; }
-				if (co == null) {
-					try { unlink(tmp); } catch (e2) {}
-					return fail('Write file failed');
-				}
 			}
 			let rn = null;
 			try { rn = rename(tmp, target); } catch (e) { rn = null; }
@@ -1670,6 +1723,30 @@ const methods = {
 				cmd = 'unzip -o ' + shell_quote(path) + ' -d ' + shell_quote(target) + ' 2>&1';
 			else
 				return fail('Unsupported archive format');
+
+			/*
+			 * 解压前预检同名冲突：tar -xzf 与 unzip -o 都会静默覆盖目标目录里已有的
+			 * 同名文件（实测 victim.txt 原内容被归档内容替换且返回 code:0），
+			 * 与 create/rename/copy/archive 的「拒绝覆盖」不一致。成员本身是目录条目
+			 * 且目标已是目录时允许合并，其余已存在即拒绝，避免数据被静默替换。
+			 */
+			let members = list_archive_members(path);
+			if (members != null) {
+				for (let name in members) {
+					let rel = archive_member_rel(name);
+					if (rel == '')
+						continue;
+					let dst = join_path(target, rel);
+					let ex = null;
+					try { ex = lstat(dst); } catch (e) { ex = null; }
+					if (ex == null)
+						continue;
+					let is_dir_member = (substr(name, length(name) - 1) == '/');
+					if (ex.type == 'directory' && is_dir_member)
+						continue;
+					return fail('Target already exists');
+				}
+			}
 
 			let rc = system(cmd);
 			if (rc != 0)

@@ -255,8 +255,16 @@ chk "JSON 格式化仍先校验合法性（非法/JSONC 返回 null）" "awk '/f
 chk "残留 running 检测的 pgrep 模式不自匹配（方括号写法）" "awk '/let rc_probe = system/' '$UC' | grep -qF \"[a]pk add\" && ! awk '/let rc_probe = system/' '$UC' | grep -qF \"apk add\" && grep -q 'Install task ended unexpectedly' '$UC'"
 chk "copy_move 自包含检查按真实落点（符号链接父目录不能绕过）" "awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'let src_real = resolved_path(src);' && awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'let dst_real = resolved_path(dst);' && awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_child_path(dst_real, src_real)'"
 chk "archive 目标写入源目录检查按真实落点（符号链接父目录不能绕过）" "awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'let dest_real = resolved_path(dest);' && awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_child_path(dest_real, src_real)'"
-chk "save_text 临时文件恢复原属主/属组（不因 rename 变成 root）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'let old_uid = (st != null) ? st.uid : null;' && awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'chown(tmp, old_uid, old_gid)' && grep -q 'chmod, chown, access' '$UC'"
+chk "save_text 恢复原属主/属组（先 chown 后 chmod，root 属主不 chown，失败不阻断）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'let need_chown = old_uid != null && old_gid != null && (old_uid != 0 || old_gid != 0);' && awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'try { chown(tmp, old_uid, old_gid); } catch (e) {}' && awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | awk '/chown\\(tmp, old_uid, old_gid\\)/{c=NR} /chmod\\(tmp, mode\\)/{m=NR} END{exit !(c>0 && m>0 && c<m)}' && grep -q 'chmod, chown, access' '$UC'"
 chk "虚拟文件 read_text 不再有 20000 行上限（只按字节上限判断截断）" "! grep -q 'guard >= 20000' '$UC' && ! grep -q 'let guarded' '$UC' && ! grep -q 'guarded ||' '$UC'"
+
+# ---- 2027-01-02 r46：第七轮代码审查修复 ----
+chk "save_text 先 chown 后 chmod（避免 chown 清掉 setuid/setgid 位）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | awk '/chown\\(tmp, old_uid, old_gid\\)/{c=NR} /chmod\\(tmp, mode\\)/{m=NR} END{exit !(c>0 && m>0 && c<m)}'"
+chk "save_text 仅在原属主/属组非 root 时才 chown（root 文件不做无谓 chown）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'let need_chown = old_uid != null && old_gid != null && (old_uid != 0 || old_gid != 0);' && awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'if (need_chown) {'"
+chk "save_text chown 失败不阻断保存（try/catch 忽略）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'try { chown(tmp, old_uid, old_gid); } catch (e) {}'"
+chk "extract 有成员列表函数（tar -tzf / unzip -Z1）" "grep -q 'function list_archive_members(path)' '$UC' && grep -q \"tar -tzf \" '$UC' && grep -q \"unzip -Z1 \" '$UC'"
+chk "extract 解压前预检同名冲突并拒绝覆盖（Target already exists）" "grep -q 'function archive_member_rel(name)' '$UC' && awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q 'let members = list_archive_members(path);' && awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q \"return fail('Target already exists');\""
+chk "extract 成员相对路径解析处理 ../ 与绝对路径" "grep -q 'function archive_member_rel(name)' '$UC' && grep -q \"if (seg == '..')\" '$UC' && grep -q \"return join('/', stack);\" '$UC'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
