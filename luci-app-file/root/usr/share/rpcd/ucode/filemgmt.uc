@@ -709,6 +709,9 @@ const PKG_EXIT_FILE = '/tmp/fm_pkg_exit';
 const PKG_EXIT_TMP = '/tmp/fm_pkg_exit.tmp';
 const PKG_LOG_LIMIT = 131072;
 
+/* 同一 rpcd 进程内的任务序号，配合 time() 保证 task_id 唯一 */
+let pkg_seq = 0;
+
 /* 包名：取文件名去掉 .apk 后缀；真实包名以 apk 安装时解析为准 */
 function pkg_name_from_path(path) {
 	let base = base_name(path);
@@ -746,11 +749,16 @@ function pkg_finalize_state(state) {
 	try { raw = readfile(PKG_EXIT_FILE); } catch (e) { raw = null; }
 	if (raw == null || trim(raw) == '') {
 		/*
-		 * 退出码文件还没出现：如果任务已超过 15 分钟仍未结束，按异常结束处理，
-		 * 避免状态永远卡在 running（apk 进程被 OOM 杀掉等极端情况）。
+		 * 退出码文件还没出现：可能任务仍在运行，也可能 apk 进程被杀（OOM 等）导致
+		 * 退出码永远不落盘。用 pgrep 检查 apk 进程是否还在：不在就按异常结束处理；
+		 * 若任务已超过 15 分钟仍未结束，同样按异常结束处理，避免状态永远卡在 running。
 		 */
 		let started = int(state.started_at ?? 0);
-		if (started > 0 && time() - started > 900) {
+		let alive = true;
+		let rc_probe = system('pgrep -f "apk add" >/dev/null 2>&1');
+		if (rc_probe != 0)
+			alive = false;
+		if (!alive || (started > 0 && time() - started > 900)) {
 			state.state = 'failed';
 			state.done = true;
 			state.success = false;
@@ -1593,19 +1601,13 @@ const methods = {
 
 			let out = '';
 			try {
+				/* 一次 popen 读两行即可拿到数据行，不必启动两次 df */
 				let fp = popen('df -Pk ' + shell_quote(path) + ' 2>/dev/null');
 				if (fp) {
-					let line = fp.read('line') ?? '';
+					let first = fp.read('line');
+					let second = fp.read('line');
 					fp.close();
-					out = line;
-					/* 读第二行（数据行） */
-					let fp2 = popen('df -Pk ' + shell_quote(path) + ' 2>/dev/null');
-					if (fp2) {
-						let first = fp2.read('line');
-						let second = fp2.read('line');
-						fp2.close();
-						out = second ?? out;
-					}
+					out = second ?? first ?? '';
 				}
 			}
 			catch (e) { out = ''; }
@@ -1666,8 +1668,13 @@ const methods = {
 			try { wr = writefile(PKG_LOG_FILE, ''); } catch (e) { wr = null; }
 
 			let started = time();
+			/*
+			 * task_id 用「秒级时间戳-进程内自增序号」：单靠 time() 秒级值，
+			 * 同一秒内连续启动两个任务会拿到相同 task_id，状态文件互相覆盖。
+			 */
+			pkg_seq++;
 			let state = {
-				task_id: sprintf('%d', started),
+				task_id: sprintf('%d-%d', started, pkg_seq),
 				state: 'running',
 				done: false,
 				success: false,

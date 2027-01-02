@@ -204,6 +204,19 @@ chk "右键菜单对 .apk 提供安装软件包入口"    "grep -q \"_('Install 
 chk "安装对话框样式存在"                   "grep -q '\\.fm-pkg-status' '$CSS' && grep -q '\\.fm-pkg-log' '$CSS' && grep -q '\\.fm-pkg-table' '$CSS'"
 chk "apk 安装相关中文译文齐全"             "grep -q 'msgid \"Only APK packages can be installed here.\"' '$PO' && grep -q 'msgid \"Install package\"' '$PO' && grep -q 'msgid \"Installing package\"' '$PO'"
 
+# ---- 2027-01-02 r40：改名 FileManage、移动端图标闪烁修复、代码审查修复 ----
+chk "插件改名 FileManage（menu.d / 页头 / acl / 包标题 / po）" "grep -q '\"title\": \"FileManage\"' '$APP/root/usr/share/luci/menu.d/luci-app-file.json' && grep -q \"_('FileManage')\" '$OV' && grep -q 'FileManage' '$APP/root/usr/share/rpcd/acl.d/luci-app-file.json' && grep -q 'FileManage' '$APP/Makefile' && grep -q 'FileManage' '$APP/tests/sdk-package.mk' && grep -q 'msgid \"FileManage\"' '$PO'"
+chk "改名后包名与路由保持不变"             "grep -q '^PKG_NAME:=luci-app-file' '$APP/Makefile' && grep -q '\"admin/system/file\"' '$APP/root/usr/share/luci/menu.d/luci-app-file.json' && grep -q '\"path\": \"file/overview\"' '$APP/root/usr/share/luci/menu.d/luci-app-file.json'"
+chk "旧名 File management 已从菜单/页头/po 清除" "! grep -q 'File management' '$APP/root/usr/share/luci/menu.d/luci-app-file.json' && ! grep -q \"_('File management')\" '$OV' && ! grep -q 'msgid \"File management\"' '$PO'"
+chk "列表图标 img 显式 width/height（防 CSS 未到时巨大图标）" "grep -q \"'width': '24',\" '$OV' && grep -q \"'height': '24',\" '$OV' && grep -q 'style.: .width:24px;height:24px;flex:0 0 auto' '$OV'"
+chk "样式表注入前先写关键内联样式（图标固定尺寸）" "grep -q \"style.textContent =\" '$OV' && grep -q \"'.fm-item-icon{width:24px;height:24px;flex:0 0 auto}'\" '$OV'"
+chk "样式表 fallback link 也带防缓存参数"  "grep -q \"link.href = L.resource('file/file.css') + '?v=' + Date.now()\" '$OV'"
+chk "open_text 关闭后清理 ResizeObserver 与 resize 监听" "grep -q 'function cleanup()' '$OV' && grep -q 'ro.disconnect()' '$OV' && grep -q \"window.removeEventListener('resize', fit)\" '$OV' && grep -q 'MutationObserver' '$OV'"
+chk "下载读到 0 字节但还有剩余时报错不静默截断" "grep -q 'data.bytes <= 0 && next < data.size' '$OV'"
+chk "后端 task_id 唯一（时间戳-序号）"    "grep -q \"sprintf('%d-%d', started, pkg_seq)\" '$UC' && grep -q 'pkg_seq++' '$UC'"
+chk "后端用 pgrep 检测残留 running 任务"   "grep -q 'pgrep -f \"apk add\"' '$UC' && grep -q 'Install task ended unexpectedly' '$UC'"
+chk "space_info 单次 popen 读两行（df 只调用一次）" "grep -q 'let first = fp.read(.line.)' '$UC' && grep -q 'let second = fp.read(.line.)' '$UC' && [ \"\$(grep -c 'df -Pk' '$UC')\" -eq 1 ]"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log

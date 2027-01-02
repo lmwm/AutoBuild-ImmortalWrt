@@ -1,5 +1,5 @@
-msgid "File management"
-msgstr "文件管理"
+msgid "FileManage"
+msgstr "FileManage"
 
 msgid "Quick access"
 msgstr "快捷访问"

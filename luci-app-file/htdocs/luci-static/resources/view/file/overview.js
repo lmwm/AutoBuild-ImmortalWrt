@@ -1127,7 +1127,10 @@ return view.extend({
 				E('img', {
 					'class': 'fm-item-icon',
 					'src': icon_url('folder_dir'),
-					'alt': ''
+					'alt': '',
+					'width': '24',
+					'height': '24',
+					'style': 'width:24px;height:24px;flex:0 0 auto'
 				}),
 				E('div', { 'class': 'fm-item-copy' }, [
 					E('div', { 'class': 'fm-item-name' }, '..')
@@ -1201,7 +1204,10 @@ return view.extend({
 				E('img', {
 					'class': 'fm-item-icon',
 					'src': icon_url(icon_name_for(item)),
-					'alt': ''
+					'alt': '',
+					'width': '24',
+					'height': '24',
+					'style': 'width:24px;height:24px;flex:0 0 auto'
 				}),
 				E('div', { 'class': 'fm-item-copy' }, [
 					name_cell
@@ -1367,10 +1373,44 @@ return view.extend({
 			}
 			area.addEventListener('scroll', sync_scroll);
 
+			var ro = null;
 			if (typeof window.ResizeObserver === 'function') {
-				try { new window.ResizeObserver(fit).observe(area); } catch (e) {}
+				try {
+					ro = new window.ResizeObserver(fit);
+					ro.observe(area);
+				} catch (e) { ro = null; }
 			}
 			window.addEventListener('resize', fit);
+
+			/*
+			 * 弹窗关闭后清理资源：ResizeObserver 与 window resize 监听器若不注销，
+			 * 每次打开文本都会累积一个监听器，长时间使用会泄漏。
+			 * 用 MutationObserver 监听弹窗从文档移除，同时兜底清理定时器。
+			 */
+			function cleanup() {
+				if (ro) {
+					try { ro.disconnect(); } catch (e) {}
+					ro = null;
+				}
+				window.removeEventListener('resize', fit);
+				if (paint_timer) {
+					clearTimeout(paint_timer);
+					paint_timer = null;
+				}
+				if (modal_observer) {
+					modal_observer.disconnect();
+					modal_observer = null;
+				}
+			}
+
+			var modal_observer = null;
+			if (typeof window.MutationObserver === 'function') {
+				modal_observer = new window.MutationObserver(function () {
+					if (!area.isConnected)
+						cleanup();
+				});
+				modal_observer.observe(document.body, { childList: true, subtree: true });
+			}
 
 			var wrap_box = E('input', {
 				'type': 'checkbox',
@@ -2142,6 +2182,11 @@ return view.extend({
 				blobs.push(arr);
 
 				var next = offset + data.bytes;
+				/* 读到 0 字节但还有剩余：文件被截断/读失败，明确报错而不是静默产出残缺文件 */
+				if (data.bytes <= 0 && next < data.size) {
+					ui.addNotification(null, E('p', {}, _('Download failed')), 'danger');
+					return;
+				}
 				if (data.bytes > 0 && next < data.size)
 					return step(next);
 
@@ -2371,6 +2416,13 @@ return view.extend({
 
 		var style = document.createElement('style');
 		style.id = 'fm-stylesheet';
+		/*
+		 * 关键内联样式：CSS 通过 fetch 异步取回，慢网络下会有一小段时间没有任何样式。
+		 * 这里先写入几条防止布局失控的关键规则（图标固定尺寸），
+		 * 等完整样式到达后整体替换，避免手机上出现巨大图标的闪烁。
+		 */
+		style.textContent =
+			'.fm-item-icon{width:24px;height:24px;flex:0 0 auto}';
 		document.head.appendChild(style);
 
 		fetch(L.resource('file/file.css') + '?v=' + Date.now(), { cache: 'no-store' })
@@ -2383,10 +2435,11 @@ return view.extend({
 				style.textContent = css;
 			})
 			.catch(function () {
-				/* 取不到时退回普通 <link>，至少不阻塞页面 */
+				/* 取不到时退回普通 <link>（同样带防缓存参数），至少不阻塞页面 */
+				style.textContent = '';
 				var link = document.createElement('link');
 				link.rel = 'stylesheet';
-				link.href = L.resource('file/file.css');
+				link.href = L.resource('file/file.css') + '?v=' + Date.now();
 				document.head.appendChild(link);
 			});
 	},
@@ -2417,7 +2470,7 @@ return view.extend({
 		});
 
 		return E('div', { 'class': 'fm-page' }, [
-			E('h2', { 'name': 'content' }, _('File management')),
+			E('h2', { 'name': 'content' }, _('FileManage')),
 
 			E('div', { 'class': 'fm-toolbar' }, [
 				E('div', { 'class': 'fm-address' }, path_input),

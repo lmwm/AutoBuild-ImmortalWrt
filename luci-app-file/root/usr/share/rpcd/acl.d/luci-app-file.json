@@ -1,6 +1,6 @@
 {
 	"luci-app-file": {
-		"description": "Grant access to File management",
+		"description": "Grant access to FileManage",
 		"read": {
 			"ubus": {
 				"filemgmt": [ "*" ]

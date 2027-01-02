@@ -1,6 +1,6 @@
 {
 	"admin/system/file": {
-		"title": "File management",
+		"title": "FileManage",
 		"order": 90,
 		"action": {
 			"type": "view",
