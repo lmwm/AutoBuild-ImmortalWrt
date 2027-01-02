@@ -1105,7 +1105,7 @@ return view.extend({
 			grid.appendChild(this.render_parent_item(true));
 		}
 
-		if (!items.length && state.path === '/')
+		if (!items.length)
 			grid.appendChild(E('div', { 'class': 'fm-empty' }, _('Nothing here yet.')));
 
 		items.forEach(function (item) {
@@ -1385,9 +1385,17 @@ return view.extend({
 			/*
 			 * 弹窗关闭后清理资源：ResizeObserver 与 window resize 监听器若不注销，
 			 * 每次打开文本都会累积一个监听器，长时间使用会泄漏。
-			 * 用 MutationObserver 监听弹窗从文档移除，同时兜底清理定时器。
+			 *
+			 * LuCI 的 ui.hideModal() 只是移除 body 的 modal-overlay-active 类，
+			 * 并不会移除 .modal 里的 DOM 节点（下一次 showModal 才复用清空），
+			 * 所以不能只靠 MutationObserver 判断 area.isConnected。
+			 * 这里同时观察 body 的 class 变化：一旦 modal-overlay-active 消失就清理。
 			 */
+			var closed = false;
 			function cleanup() {
+				if (closed)
+					return;
+				closed = true;
 				if (ro) {
 					try { ro.disconnect(); } catch (e) {}
 					ro = null;
@@ -1406,10 +1414,15 @@ return view.extend({
 			var modal_observer = null;
 			if (typeof window.MutationObserver === 'function') {
 				modal_observer = new window.MutationObserver(function () {
-					if (!area.isConnected)
+					if (!document.body.classList.contains('modal-overlay-active') || !area.isConnected)
 						cleanup();
 				});
-				modal_observer.observe(document.body, { childList: true, subtree: true });
+				modal_observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+			}
+
+			function hide_modal() {
+				cleanup();
+				ui.hideModal();
 			}
 
 			var wrap_box = E('input', {
@@ -1463,7 +1476,7 @@ return view.extend({
 			if (json_formatted)
 				tip += '  (' + _('JSON formatted') + ')';
 
-			var buttons = [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')) ];
+			var buttons = [ E('button', { 'class': 'btn', 'click': hide_modal }, _('Close')) ];
 
 			if (!readonly) {
 				buttons.push(' ');
@@ -1472,7 +1485,7 @@ return view.extend({
 					'click': function () {
 						callSaveText(item.path, area.value).then(function (r) {
 							if (r && r.code === 0) {
-								ui.hideModal();
+								hide_modal();
 								ui.addNotification(null, E('p', {}, _('Saved')), 'info');
 							}
 							else {
@@ -1714,12 +1727,29 @@ return view.extend({
 		var timer = null;
 		var stopped = false;
 		var failures = 0;
+		var progress_observer = null;
 		function stop_poll() {
 			stopped = true;
 			if (timer) {
 				clearTimeout(timer);
 				timer = null;
 			}
+			if (progress_observer) {
+				progress_observer.disconnect();
+				progress_observer = null;
+			}
+		}
+
+		/*
+		 * 弹窗被其他方式关闭时也要停止轮询（LuCI 的 hideModal 只移除 body 类、
+		 * 不移除 DOM，所以观察 modal-overlay-active 类是否消失）。
+		 */
+		if (typeof window.MutationObserver === 'function') {
+			progress_observer = new window.MutationObserver(function () {
+				if (!document.body.classList.contains('modal-overlay-active'))
+					stop_poll();
+			});
+			progress_observer.observe(document.body, { attributes: true, attributeFilter: [ 'class' ] });
 		}
 
 		function poll() {

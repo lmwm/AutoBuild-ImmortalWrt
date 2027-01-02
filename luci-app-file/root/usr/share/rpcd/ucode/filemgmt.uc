@@ -666,14 +666,44 @@ function copy_tree(src, dst) {
 		/* 只复制普通文件；char/block/fifo/socket 等特殊节点不复制 */
 		if (st.type != 'file')
 			return false;
-		let data = null;
-		try { data = readfile(src); } catch (e) { data = null; }
-		if (data == null)
+		/*
+		 * 分块复制（64KB/块）：之前用 readfile(src) 把整个文件一次读进内存，
+		 * 复制几百 MB 的文件/镜像会占满路由器内存。改用 open + 循环 read/write。
+		 */
+		let fp = null;
+		let out = null;
+		let ok_copy = true;
+		try {
+			fp = open(src, 'r');
+			out = open(dst, 'w');
+			if (fp == null || out == null) {
+				ok_copy = false;
+			}
+			else {
+				let chunk;
+				while ((chunk = fp.read(65536)) != null && length(chunk) > 0) {
+					let wrote = null;
+					try { wrote = out.write(chunk); } catch (e) { wrote = null; }
+					if (wrote == null) {
+						ok_copy = false;
+						break;
+					}
+				}
+			}
+		}
+		catch (e) {
+			ok_copy = false;
+		}
+		if (fp != null) {
+			try { fp.close(); } catch (e) {}
+		}
+		if (out != null) {
+			try { out.close(); } catch (e) {}
+		}
+		if (!ok_copy) {
+			try { unlink(dst); } catch (e) {}
 			return false;
-		let wr = null;
-		try { wr = writefile(dst, data); } catch (e) { wr = null; }
-		if (wr == null)
-			return false;
+		}
 		let cr = null;
 		try { cr = chmod(dst, st.mode & 0o7777); } catch (e) { cr = null; }
 		return cr != null;
@@ -754,11 +784,15 @@ function pkg_finalize_state(state) {
 		 * 若任务已超过 15 分钟仍未结束，同样按异常结束处理，避免状态永远卡在 running。
 		 */
 		let started = int(state.started_at ?? 0);
-		let alive = true;
 		let rc_probe = system('pgrep -f "apk add" >/dev/null 2>&1');
-		if (rc_probe != 0)
-			alive = false;
-		if (!alive || (started > 0 && time() - started > 900)) {
+		let alive = (rc_probe == 0);
+		/*
+		 * 启动瞬间的宽限期：任务刚发起、后台子进程可能尚未 exec 出 apk 进程，
+		 * pgrep 会暂时看不到它。开始 5 秒内不因「看不到进程」判失败，避免误报；
+		 * 超过 5 秒仍看不到进程，或任务超过 15 分钟仍未结束，按异常结束处理。
+		 */
+		let age = started > 0 ? time() - started : 0;
+		if ((!alive && age > 5) || age > 900) {
 			state.state = 'failed';
 			state.done = true;
 			state.success = false;
@@ -1496,6 +1530,11 @@ const methods = {
 				return fail('Only virtual filesystems are read-only');
 			if (!length(paths))
 				return fail('Nothing selected');
+			/* 目标已存在时拒绝，避免 tar 静默覆盖已有文件（与 create/rename/copy 一致） */
+			let dst_exist = null;
+			try { dst_exist = lstat(dest); } catch (e) { dst_exist = null; }
+			if (dst_exist != null)
+				return fail('Target already exists');
 
 			/*
 			 * 打包时用「公共父目录 + 相对路径」，而不是把绝对路径直接交给 tar：

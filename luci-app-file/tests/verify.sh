@@ -217,6 +217,15 @@ chk "后端 task_id 唯一（时间戳-序号）"    "grep -q \"sprintf('%d-%d',
 chk "后端用 pgrep 检测残留 running 任务"   "grep -q 'pgrep -f \"apk add\"' '$UC' && grep -q 'Install task ended unexpectedly' '$UC'"
 chk "space_info 单次 popen 读两行（df 只调用一次）" "grep -q 'let first = fp.read(.line.)' '$UC' && grep -q 'let second = fp.read(.line.)' '$UC' && [ \"\$(grep -c 'df -Pk' '$UC')\" -eq 1 ]"
 
+# ---- 2027-01-02 r41：第二轮代码审查修复 ----
+chk "open_text 清理同时观察 body modal-overlay-active 类（LuCI hideModal 不移除 DOM）" "grep -q 'modal-overlay-active' '$OV' && grep -q 'function hide_modal()' '$OV' && grep -q 'attributeFilter: \\[ .class. \\]' '$OV'"
+chk "文本弹窗关闭/保存按钮走 hide_modal（确保清理）" "grep -q \"'click': hide_modal\" '$OV' && grep -q 'hide_modal();' '$OV'"
+chk "进度对话框轮询在弹窗关闭时停止（MutationObserver）" "grep -q 'progress_observer' '$OV' && grep -q 'progress_observer.disconnect()' '$OV'"
+chk "空目录在任意目录都显示提示（不再只限根目录）" "grep -q 'if (!items.length)' '$OV' && ! grep -q \"if (!items.length && state.path === '/')\" '$OV'"
+chk "copy_tree 普通文件分块复制（64KB，避免整文件读入内存）" "grep -q 'fp.read(65536)' '$UC' && grep -q \"out = open(dst, 'w')\" '$UC' && ! grep -q 'data = readfile(src)' '$UC'"
+chk "archive 拒绝覆盖已存在目标"            "awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'Target already exists'"
+chk "pkg_finalize_state 启动 5 秒宽限期（避免 pgrep 尚未看到进程时误判失败）" "grep -q 'age > 5' '$UC' && grep -q 'let age = started > 0 ? time() - started : 0;' '$UC'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log
