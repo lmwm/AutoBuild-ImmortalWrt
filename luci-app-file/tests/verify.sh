@@ -179,7 +179,7 @@ chk "文本弹窗底部操作栏样式存在"            "grep -q '\\.fm-text-ac
 chk "存在 highlight_text 与 format_json_text"  "grep -q 'function highlight_text(text, ext)' '$OV' && grep -q 'function format_json_text(text)' '$OV'"
 chk "着色层 pre 与透明 textarea 叠加（fm-code-editor）" "grep -q \"'id': 'fm_text_highlight'\" '$OV' && grep -q \"'class': 'fm-code-highlight'\" '$OV' && grep -q \"'class': 'fm-code-input'\" '$OV' && grep -q \"'class': 'fm-code-editor'\" '$OV'"
 chk "着色层滚动同步与宽度对齐"              "grep -q 'pre.scrollTop = area.scrollTop' '$OV' && grep -q 'pre.style.width = w' '$OV' && grep -q 'function fit()' '$OV'"
-chk "JSON 合法时格式化 2 空格缩进"          "grep -q \"JSON.stringify(parsed, null, 2)\" '$OV' && grep -q \"ext === 'json'\" '$OV' && grep -q 'JSON formatted' '$OV'"
+chk "JSON 合法时格式化 2 空格缩进"          "grep -q 'JSON.parse(source);' '$OV' && grep -q \"ext === 'json'\" '$OV' && grep -q 'JSON formatted' '$OV' && grep -q \"s += '  ';\" '$OV'"
 chk "着色器转义 HTML 防注入"                "grep -q 'function hl_escape(s)' '$OV' && grep -q \"replace(/</g, '&lt;')\" '$OV' && grep -q \"replace(/>/g, '&gt;')\" '$OV'"
 chk "着色样式：注释/字符串/键/数字"          "grep -q '\\.fm-hl-comment' '$CSS' && grep -q '\\.fm-hl-string' '$CSS' && grep -q '\\.fm-hl-key' '$CSS' && grep -q '\\.fm-hl-number' '$CSS'"
 chk "编辑器字体行高 tab-size 一致"          "awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'tab-size: 4' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'white-space: pre-wrap' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'line-height: 1.55'"
@@ -214,7 +214,7 @@ chk "样式表 fallback link 也带防缓存参数"  "grep -q \"link.href = L.re
 chk "open_text 关闭后清理 ResizeObserver 与 resize 监听" "grep -q 'function cleanup()' '$OV' && grep -q 'ro.disconnect()' '$OV' && grep -q \"window.removeEventListener('resize', fit)\" '$OV' && grep -q 'MutationObserver' '$OV'"
 chk "下载读到 0 字节但还有剩余时报错不静默截断" "grep -q 'data.bytes <= 0 && next < data.size' '$OV'"
 chk "后端 task_id 唯一（时间戳-序号）"    "grep -q \"sprintf('%d-%d', started, pkg_seq)\" '$UC' && grep -q 'pkg_seq++' '$UC'"
-chk "后端用 pgrep 检测残留 running 任务"   "grep -q 'pgrep -f \"apk add\"' '$UC' && grep -q 'Install task ended unexpectedly' '$UC'"
+chk "后端用 pgrep 检测残留 running 任务（实际调用行用方括号模式避免自匹配）"   "awk '/let rc_probe = system/' '$UC' | grep -qF \"[a]pk add\" && grep -q 'Install task ended unexpectedly' '$UC'"
 chk "space_info 单次 popen 读两行（df 只调用一次）" "grep -q 'let first = fp.read(.line.)' '$UC' && grep -q 'let second = fp.read(.line.)' '$UC' && [ \"\$(grep -c 'df -Pk' '$UC')\" -eq 1 ]"
 
 # ---- 2027-01-02 r41：第二轮代码审查修复 ----
@@ -241,13 +241,22 @@ chk "CSS 花括号平衡（删除规则后不破坏语法）" "[ \"\$(tr -cd '{'
 chk "open_item 注释与 apk 安装行为一致（不再写提示不提供安装）" "! grep -q '软件包 → 提示不提供安装' '$OV' && grep -q 'apk 走安装确认' '$OV'"
 
 # ---- 2027-01-02 r44：第五轮代码审查修复 ----
-chk "虚拟文件 read_text 未知大小按 64KB 上限并多读 1 字节判断截断" "grep -q 'limit = 65536;' '$UC' && grep -q '(limit + 1)' '$UC' && grep -q 'let truncated = guarded || length(raw) > limit;' '$UC'"
+chk "虚拟文件 read_text 未知大小按 64KB 上限并多读 1 字节判断截断" "grep -q 'limit = 65536;' '$UC' && grep -q '(limit + 1)' '$UC' && grep -q 'let truncated = length(raw) > limit;' '$UC'"
 chk "虚拟文件 read_text 截断后裁到 limit 并如实返回 truncated" "grep -q 'if (length(raw) > limit)' '$UC' && grep -q 'raw = substr(raw, 0, limit);' '$UC' && ! grep -q 'truncated: false,' '$UC'"
 chk "虚拟二进制文件走专门提示而非误报只读（前端）" "grep -q 'Binary preview is not available for virtual files' '$OV' && grep -q 'if (data.virtual || item.virtual)' '$OV'"
 chk "虚拟二进制提示有中文译文" "grep -q 'msgid \"Binary preview is not available for virtual files\"' '$PO' && grep -q 'msgstr \"虚拟文件不支持二进制预览\"' '$PO'"
 chk "权限弹窗预览保留符号链接类型位（is_link 传入 format_mode）" "grep -q 'special: item.special, is_link: item.is_link' '$OV'"
 chk "保存文本成功后刷新列表（大小/修改时间不残留旧值）" "grep -A12 'callSaveText(item.path, area.value).then' '$OV' | grep -q 'self.refresh(self.__state.path);'"
 chk "各操作 RPC 链有 catch（读/保存/打开/新建/改名/权限/复制移动/压缩/解压/删除/下载）" "[ \"\$(grep -c '}).catch(function (e) {' '$OV')\" -ge 15 ] && grep -q 'return step(0).catch(function (e) {' '$OV' && grep -q '|| _(.Download failed.)' '$OV'"
+
+# ---- 2027-01-02 r45：第六轮代码审查修复 ----
+chk "JSON 格式化改为文本级重排（不再 JSON.stringify(parsed) 改写数字/丢重复键）" "grep -q 'JSON.parse(source);' '$OV' && ! grep -q 'JSON.stringify(parsed, null, 2)' '$OV' && grep -q 'JSON 美化：先 JSON.parse 校验合法性' '$OV'"
+chk "JSON 格式化仍先校验合法性（非法/JSONC 返回 null）" "awk '/function format_json_text/,/^}/' '$OV' | grep -q 'JSON.parse(source);' && awk '/function format_json_text/,/^}/' '$OV' | grep -q 'return null;'"
+chk "残留 running 检测的 pgrep 模式不自匹配（方括号写法）" "awk '/let rc_probe = system/' '$UC' | grep -qF \"[a]pk add\" && ! awk '/let rc_probe = system/' '$UC' | grep -qF \"apk add\" && grep -q 'Install task ended unexpectedly' '$UC'"
+chk "copy_move 自包含检查按真实落点（符号链接父目录不能绕过）" "awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'let src_real = resolved_path(src);' && awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'let dst_real = resolved_path(dst);' && awk '/^\\tcopy_move: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_child_path(dst_real, src_real)'"
+chk "archive 目标写入源目录检查按真实落点（符号链接父目录不能绕过）" "awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'let dest_real = resolved_path(dest);' && awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_child_path(dest_real, src_real)'"
+chk "save_text 临时文件恢复原属主/属组（不因 rename 变成 root）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'let old_uid = (st != null) ? st.uid : null;' && awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'chown(tmp, old_uid, old_gid)' && grep -q 'chmod, chown, access' '$UC'"
+chk "虚拟文件 read_text 不再有 20000 行上限（只按字节上限判断截断）" "! grep -q 'guard >= 20000' '$UC' && ! grep -q 'let guarded' '$UC' && ! grep -q 'guarded ||' '$UC'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then

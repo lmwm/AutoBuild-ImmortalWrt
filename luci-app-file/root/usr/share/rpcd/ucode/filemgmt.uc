@@ -12,7 +12,7 @@
 // ubus 对象名：filemgmt（避开 rpcd 内置的 file 对象，那个只有 read/write/stat/remove）
 
 import { readfile, writefile, lsdir, stat, lstat, readlink, unlink, rmdir,
-         mkdir, rename, open, chmod, access, symlink, popen, glob, realpath } from 'fs';
+         mkdir, rename, open, chmod, chown, access, symlink, popen, glob, realpath } from 'fs';
 
 /* 只锁虚拟文件系统：它们不是磁盘上的真实文件，写入会直接触发内核错误甚至死机 */
 const VIRTUAL_ROOTS = [ '/proc', '/sys', '/dev' ];
@@ -784,7 +784,13 @@ function pkg_finalize_state(state) {
 		 * 若任务已超过 15 分钟仍未结束，同样按异常结束处理，避免状态永远卡在 running。
 		 */
 		let started = int(state.started_at ?? 0);
-		let rc_probe = system('pgrep -f "apk add" >/dev/null 2>&1');
+		/*
+		 * 方括号模式 "[a]pk add"：pgrep -f 会匹配完整命令行，直接写 "apk add" 时
+		 * system() 拉起的 `/bin/sh -c pgrep -f "apk add" ...` 自身命令行也含该字样，
+		 * 导致恒返回 0、alive 永远为 true，进程被杀后状态仍永远卡在 running。
+		 * 字符类写法下 shell 命令行是 "[a]pk add"，不匹配自身，但能匹配真正的 apk add。
+		 */
+		let rc_probe = system('pgrep -f "[a]pk add" >/dev/null 2>&1');
 		let alive = (rc_probe == 0);
 		/*
 		 * 启动瞬间的宽限期：任务刚发起、后台子进程可能尚未 exec 出 apk 进程，
@@ -961,21 +967,20 @@ const methods = {
 				if (fp == null)
 					return fail('Read file failed');
 				let line;
-				let guard = 0;
-				let guarded = false;
+				/*
+				 * 只按字节上限判断截断。之前还有一个 20000 行的读循环上限，
+				 * 但 head -c limit+1 已在字节上限处多读 1 字节并停止，循环最多
+				 * limit+1 次；再加行数上限会让「行数超 20000 但总字节未超 limit」
+				 * 的虚拟文件被误报截断（guarded），且 raw 尚未裁到 limit。
+				 */
 				while ((line = fp.read('line')) != null) {
-					if (guard >= 20000) {
-						guarded = true;
-						break;
-					}
 					raw += line;
-					guard++;
 					if (length(raw) > limit)
 						break;
 				}
 				fp.close();
 
-				let truncated = guarded || length(raw) > limit;
+				let truncated = length(raw) > limit;
 				if (length(raw) > limit)
 					raw = substr(raw, 0, limit);
 
@@ -1066,6 +1071,12 @@ const methods = {
 			if (st != null && st.type != 'file')
 				return fail('Not a regular file');
 			let mode = (st != null) ? (st.mode & 0o7777) : 0o644;
+			/*
+			 * 临时文件是 rpcd 进程（root）新建的，rename 会替换掉原 inode，
+			 * 原文件的属主/属组会一并变成 root。改写已有文件时恢复原 uid/gid。
+			 */
+			let old_uid = (st != null) ? st.uid : null;
+			let old_gid = (st != null) ? st.gid : null;
 
 			let tmp = `${target}.fm-tmp-${time()}`;
 			let wr = null;
@@ -1079,6 +1090,14 @@ const methods = {
 			if (cr == null) {
 				try { unlink(tmp); } catch (e2) {}
 				return fail('Write file failed');
+			}
+			if (old_uid != null && old_gid != null) {
+				let co = null;
+				try { co = chown(tmp, old_uid, old_gid); } catch (e) { co = null; }
+				if (co == null) {
+					try { unlink(tmp); } catch (e2) {}
+					return fail('Write file failed');
+				}
 			}
 			let rn = null;
 			try { rn = rename(tmp, target); } catch (e) { rn = null; }
@@ -1494,12 +1513,22 @@ const methods = {
 			/*
 			 * 目录不能复制进自己内部；符号链接（指向目录的链接）本身可以作为 src 复制，
 			 * 由 copy_tree 按链接本身处理，不会递归。
+			 * 除了字面路径，还要按 resolved_path 的真实落点比较：目标父目录可能是
+			 * 指向源目录的符号链接（如 link → a，复制 a 到 link/a 实为 a/a），
+			 * 只比字面路径会绕过检查，copy_tree 递归时把新建目录又当成源子项无限嵌套。
 			 */
 			let src_st = null;
 			try { src_st = lstat(src); } catch (e) { src_st = null; }
 			if (src_st == null)
 				return fail(req.args?.move ? 'Move failed' : 'Copy failed');
-			if (dst == src || (src_st.type == 'directory' && is_child_path(dst, src)))
+			let src_real = resolved_path(src);
+			let dst_real = resolved_path(dst);
+			let into_self = (dst == src || (src_st.type == 'directory' && is_child_path(dst, src)));
+			if (dst_real != null && src_real != null) {
+				if (dst_real == src_real || (src_st.type == 'directory' && is_child_path(dst_real, src_real)))
+					into_self = true;
+			}
+			if (into_self)
 				return fail('Cannot copy into itself');
 
 			/* 目标已存在时拒绝，避免静默覆盖（之前 writefile 会直接覆盖无提示） */
@@ -1559,6 +1588,8 @@ const methods = {
 			 * 多出一整串 tmp/audit 层级。BusyBox tar 的 -C 是全局的（不能多次切换），
 			 * 所以先求所有源的公共父目录，再用一次 -C 加各自相对路径。
 			 */
+			/* 目标真实落点：dest 的父目录可能是指向源目录的符号链接，字面路径看不出来 */
+			let dest_real = resolved_path(dest);
 			let dirs = [];
 			let srcs = [];
 			for (let p in paths) {
@@ -1572,8 +1603,18 @@ const methods = {
 				try { st = lstat(path); } catch (e) { st = null; }
 				if (st == null)
 					return fail('Invalid source');
-				/* 不能把归档文件自己写进源目录内部，也不能覆盖某个源文件 */
-				if (dest == path || (st.type == 'directory' && is_child_path(dest, path)))
+				/*
+				 * 不能把归档文件自己写进源目录内部，也不能覆盖某个源文件。
+				 * 同时比较真实落点：dest 父目录若是指向源目录的符号链接，
+				 * 字面路径不在源内但实际写进了源目录，tar 会把归档自身也打进包。
+				 */
+				let src_real = resolved_path(path);
+				let into_src = (dest == path || (st.type == 'directory' && is_child_path(dest, path)));
+				if (dest_real != null && src_real != null) {
+					if (dest_real == src_real || (st.type == 'directory' && is_child_path(dest_real, src_real)))
+						into_src = true;
+				}
+				if (into_src)
 					return fail('Invalid destination');
 				push(srcs, path);
 				push(dirs, parent_path(path));

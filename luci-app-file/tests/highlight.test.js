@@ -94,6 +94,14 @@ eq('非法 JSON 返回 null', api.format_json_text('{bad json'), null);
 eq('带注释的 JSONC 返回 null（保留原文）', api.format_json_text('{\n  // c\n  "a": 1\n}'), null);
 eq('非 JSON 文本返回 null', api.format_json_text('hello world'), null);
 eq('数组 JSON 格式化', api.format_json_text('[[1],[2]]'), '[\n  [\n    1\n  ],\n  [\n    2\n  ]\n]');
+/* r45：格式化必须文本保真，不能经 JSON.parse/stringify 改写数据（保存会写回格式化文本） */
+eq('JSON 大整数不被双精度改写', api.format_json_text('{"id":9007199254740993}'), '{\n  "id": 9007199254740993\n}');
+eq('JSON 超出 2^64 的整数原样保留', api.format_json_text('{"id":18446744073709551617}'), '{\n  "id": 18446744073709551617\n}');
+eq('JSON 重复键不丢弃', api.format_json_text('{"a":1,"a":2}'), '{\n  "a": 1,\n  "a": 2\n}');
+eq('JSON 数字写法原样保留（1.0/1e3/-0/1e400）', api.format_json_text('{"a":1.0,"b":1e3,"c":-0,"d":1e400}'), '{\n  "a": 1.0,\n  "b": 1e3,\n  "c": -0,\n  "d": 1e400\n}');
+eq('JSON \\uXXXX 转义原样保留', api.format_json_text('{"s":"\\u4e2d"}'), '{\n  "s": "\\u4e2d"\n}');
+eq('JSON 空对象/空数组保持一行', api.format_json_text('{"a":{},"b":[]}'), '{\n  "a": {},\n  "b": []\n}');
+eq('JSON 嵌套缩进与键序保持', api.format_json_text('{"b":[1,{"c":2}],"a":"x"}'), '{\n  "b": [\n    1,\n    {\n      "c": 2\n    }\n  ],\n  "a": "x"\n}');
 
 /* ---------------- 扩展名注释风格映射 ---------------- */
 eq('sh 归 hash', api.HL_EXT_KIND['sh'], 'hash');

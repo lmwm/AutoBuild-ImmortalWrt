@@ -710,21 +710,104 @@ function highlight_text(text, ext) {
 }
 
 /*
- * JSON 美化：只对合法 JSON 生效（JSON.parse 成功），输出 2 空格缩进的规范化文本。
- * 带注释的 JSONC 或语法错误的文件保持原文，由 highlight_text 着色。
- * 返回 null 表示不是合法 JSON。
+ * JSON 美化：先 JSON.parse 校验合法性（JSONC/语法错误返回 null），但输出不经
+ * JSON.stringify(parsed)——那会把数字转成 JS 双精度并重新序列化：大整数
+ * 9007199254740993 会变成 9007199254740992、1e400 变 null、1.0 变 1，
+ * 还会丢掉重复键与 \uXXXX 转义；而保存时写回的是格式化后的文本，等于损坏数据。
+ * 所以只做文本级缩进重排：字符串、数字、true/false/null 原样保留，仅调整空白。
  */
 function format_json_text(text) {
 	var source = String(text == null ? '' : text);
 	if (!/^\s*[\[{]/.test(source))
 		return null;
 	try {
-		var parsed = JSON.parse(source);
-		return JSON.stringify(parsed, null, 2);
+		JSON.parse(source);
 	}
 	catch (e) {
 		return null;
 	}
+
+	var out = '';
+	var depth = 0;
+	var i = 0;
+	var n = source.length;
+
+	function indent(level) {
+		var s = '';
+		for (var k = 0; k < level; k++)
+			s += '  ';
+		return s;
+	}
+
+	while (i < n) {
+		var c = source.charAt(i);
+		if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+			i++;
+			continue;
+		}
+		if (c === '"') {
+			/* 字符串原样复制（含转义与 \uXXXX），只找结束引号 */
+			var j = i + 1;
+			while (j < n) {
+				var ch = source.charAt(j);
+				if (ch === '\\') {
+					j += 2;
+					continue;
+				}
+				if (ch === '"') {
+					j++;
+					break;
+				}
+				j++;
+			}
+			out += source.slice(i, j);
+			i = j;
+			continue;
+		}
+		if (c === '{' || c === '[') {
+			var close = c === '{' ? '}' : ']';
+			var k2 = i + 1;
+			while (k2 < n && /\s/.test(source.charAt(k2)))
+				k2++;
+			if (source.charAt(k2) === close) {
+				/* 空对象/空数组保持一行 */
+				out += c + close;
+				i = k2 + 1;
+				continue;
+			}
+			depth++;
+			out += c + '\n' + indent(depth);
+			i++;
+			continue;
+		}
+		if (c === '}' || c === ']') {
+			depth--;
+			out += '\n' + indent(depth) + c;
+			i++;
+			continue;
+		}
+		if (c === ',') {
+			out += ',\n' + indent(depth);
+			i++;
+			continue;
+		}
+		if (c === ':') {
+			out += ': ';
+			i++;
+			continue;
+		}
+		/* 数字 / true / false / null：原样复制到下一个分隔符或空白 */
+		var s0 = i;
+		while (i < n) {
+			var cc = source.charAt(i);
+			if (cc === ',' || cc === '}' || cc === ']' || cc === ':' ||
+			    cc === ' ' || cc === '\t' || cc === '\n' || cc === '\r')
+				break;
+			i++;
+		}
+		out += source.slice(s0, i);
+	}
+	return out;
 }
 
 
