@@ -1096,3 +1096,6 @@ msgstr "名称不能为空"
 msgid "Name too long"
 msgstr "名称过长"
 
+msgid "Binary preview is not available for virtual files"
+msgstr "虚拟文件不支持二进制预览"
+

@@ -67,7 +67,7 @@ chk "copy_move 不覆盖已有目标、同盘 move 用 rename、仅目录禁止�
 chk "archive 用公共父目录加相对路径打包并 chmod 0644" "grep -q 'push(dirs, parent_path(path))' '$UC' && grep -q 'shell_quote(common)' '$UC' && grep -q 'chmod(dest, 0o644)' '$UC'"
 chk "rename 检查返回值并拒绝覆盖已有目标" "grep -q 'if (rn == null)' '$UC' && grep -q 'lstat(target)' '$UC'"
 chk "read_text 大文件只读上限而非整文件读入" "grep -q 'fp.read(MAX_TEXT_BYTES)' '$UC' && ! grep -q 'content = substr(content, 0, MAX_TEXT_BYTES)' '$UC'"
-chk "前端右键打开走 open_item（设备节点不再进二进制读取）" "grep -q 'function open() { self.open_item(item); }' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q 'if (item.preview === ''image'' || item.preview === ''pdf''' '$APP/htdocs/luci-static/resources/view/file/overview.js' || true"
+chk "前端右键打开走 open_item（设备节点不再进二进制读取）" "grep -q 'function open() { self.open_item(item); }' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -qF \"item.preview === 'image'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -qF \"item.preview === 'pdf'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "前端上传空文件会调用一次 write_chunk" "grep -q 'if (first)' '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"callWriteChunk(target_dir + '/' + file.name, '', false)\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "前端复制/移动校验目标为绝对路径" "grep -q \"raw_dest.charAt(0) !== '/'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "后端错误文案已补中文翻译（po 与 lmo）" "grep -q 'msgid \"Already exists\"' '$APP/po/zh_Hans/file.po' && grep -q 'msgid \"Target already exists\"' '$APP/po/zh_Hans/file.po' && grep -q 'msgid \"Cannot change permissions of a symbolic link\"' '$APP/po/zh_Hans/file.po'"
@@ -87,7 +87,7 @@ else
 fi
 chk "require 只有内置模块"        "! grep -q \"'require dom'\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 chk "require file.file 已移除"    "! grep -q \"require file\\.file\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
-chk "全部 RPC 走 filemgmt 对象"   "! grep -qE \"object: '[^']*'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' | true; [ \"\$(grep -c \"method:\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 11 ]"
+chk "全部 RPC 走 filemgmt 对象"   "[ \"\$(grep -c \"object: 'filemgmt'\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 19 ] && [ \"\$(grep -c 'object:' '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -eq \"\$(grep -c \"object: 'filemgmt'\" '$APP/htdocs/luci-static/resources/view/file/overview.js')\" ] && [ \"\$(grep -c 'method:' '$APP/htdocs/luci-static/resources/view/file/overview.js')\" -ge 19 ]"
 chk "图标路径按 L.resource 拼接"  "grep -q \"L.resource(ICON_DIR\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
 # 权限显示改为 ls -l 风格 10 字符（类型位 + rwxrwxrwx + setuid/setgid/sticky）+ [4位八进制]
 chk "权限用 ls -l 风格（含 s/S/t/T 特殊位）" "grep -q \"special_index === 's'\" '$APP/htdocs/luci-static/resources/view/file/overview.js' && grep -q \"type_char + rwx\" '$APP/htdocs/luci-static/resources/view/file/overview.js'"
@@ -239,6 +239,15 @@ chk ".fm-text-actions 只有一处顶层定义且 justify-content: space-between
 chk "旧模板遗留的 .fm-text-actions .fm-dialog-action 规则已删除" "! grep -q '\\.fm-text-actions \\.fm-dialog-action' '$CSS'"
 chk "CSS 花括号平衡（删除规则后不破坏语法）" "[ \"\$(tr -cd '{' < '$CSS' | wc -c)\" -eq \"\$(tr -cd '}' < '$CSS' | wc -c)\" ]"
 chk "open_item 注释与 apk 安装行为一致（不再写提示不提供安装）" "! grep -q '软件包 → 提示不提供安装' '$OV' && grep -q 'apk 走安装确认' '$OV'"
+
+# ---- 2027-01-02 r44：第五轮代码审查修复 ----
+chk "虚拟文件 read_text 未知大小按 64KB 上限并多读 1 字节判断截断" "grep -q 'limit = 65536;' '$UC' && grep -q '(limit + 1)' '$UC' && grep -q 'let truncated = guarded || length(raw) > limit;' '$UC'"
+chk "虚拟文件 read_text 截断后裁到 limit 并如实返回 truncated" "grep -q 'if (length(raw) > limit)' '$UC' && grep -q 'raw = substr(raw, 0, limit);' '$UC' && ! grep -q 'truncated: false,' '$UC'"
+chk "虚拟二进制文件走专门提示而非误报只读（前端）" "grep -q 'Binary preview is not available for virtual files' '$OV' && grep -q 'if (data.virtual || item.virtual)' '$OV'"
+chk "虚拟二进制提示有中文译文" "grep -q 'msgid \"Binary preview is not available for virtual files\"' '$PO' && grep -q 'msgstr \"虚拟文件不支持二进制预览\"' '$PO'"
+chk "权限弹窗预览保留符号链接类型位（is_link 传入 format_mode）" "grep -q 'special: item.special, is_link: item.is_link' '$OV'"
+chk "保存文本成功后刷新列表（大小/修改时间不残留旧值）" "grep -A12 'callSaveText(item.path, area.value).then' '$OV' | grep -q 'self.refresh(self.__state.path);'"
+chk "各操作 RPC 链有 catch（读/保存/打开/新建/改名/权限/复制移动/压缩/解压/删除/下载）" "[ \"\$(grep -c '}).catch(function (e) {' '$OV')\" -ge 15 ] && grep -q 'return step(0).catch(function (e) {' '$OV' && grep -q '|| _(.Download failed.)' '$OV'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then

@@ -945,28 +945,45 @@ const methods = {
 			 */
 			if (is_virtual_path(path)) {
 				let limit = st.size ?? 0;
+				/*
+				 * 虚拟文件 st.size 常为 0（/proc/*），不能据此判断内容长度。
+				 * 未知大小时按 64KB 上限读取，并多读 1 字节判断是否真的被截断：
+				 * 之前固定 head -c 4096 却返回 truncated:false，/proc/kallsyms 这类
+				 * 超过 4KB 的文件被静默截断，界面不显示「内容已截断」。
+				 */
+				if (limit <= 0)
+					limit = 65536;
 				if (limit > MAX_TEXT_BYTES)
 					limit = MAX_TEXT_BYTES;
-				if (limit <= 0)
-					limit = 4096;
 
 				let raw = '';
-				let fp = popen('timeout 2 head -c ' + limit + ' ' + shell_quote(path) + ' 2>/dev/null');
+				let fp = popen('timeout 2 head -c ' + (limit + 1) + ' ' + shell_quote(path) + ' 2>/dev/null');
 				if (fp == null)
 					return fail('Read file failed');
 				let line;
 				let guard = 0;
-				while ((line = fp.read('line')) != null && guard < 20000) {
+				let guarded = false;
+				while ((line = fp.read('line')) != null) {
+					if (guard >= 20000) {
+						guarded = true;
+						break;
+					}
 					raw += line;
 					guard++;
+					if (length(raw) > limit)
+						break;
 				}
 				fp.close();
+
+				let truncated = guarded || length(raw) > limit;
+				if (length(raw) > limit)
+					raw = substr(raw, 0, limit);
 
 				return ok({
 					path,
 					content: raw,
 					size: st.size ?? 0,
-					truncated: false,
+					truncated,
 					binary: index(raw, '\x00') >= 0,
 					mtime: st.mtime ?? 0,
 					virtual: true

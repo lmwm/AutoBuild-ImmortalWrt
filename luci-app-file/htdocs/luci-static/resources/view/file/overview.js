@@ -1311,7 +1311,15 @@ return view.extend({
 			var data = res.data;
 
 			if (data.binary) {
-				self.open_binary(item);
+				/*
+				 * 虚拟文件系统不能走 read_binary（/proc/kmsg 等会阻塞 rpcd），
+				 * 之前这里的二进制虚拟文件会落到 read_binary 被拒，只弹出误导性的
+				 * 「仅虚拟文件系统为只读」；改为直接提示不支持二进制预览。
+				 */
+				if (data.virtual || item.virtual)
+					ui.addNotification(null, E('p', {}, _('Binary preview is not available for virtual files')), 'info');
+				else
+					self.open_binary(item);
 				return;
 			}
 
@@ -1499,10 +1507,13 @@ return view.extend({
 							if (r && r.code === 0) {
 								hide_modal();
 								ui.addNotification(null, E('p', {}, _('Saved')), 'info');
+								self.refresh(self.__state.path);
 							}
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, _('Save')));
@@ -1516,6 +1527,8 @@ return view.extend({
 					E('div', { 'class': 'fm-text-buttons' }, buttons)
 				])
 			]);
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 		});
 	},
 
@@ -1572,6 +1585,8 @@ return view.extend({
 					}, _('Download'))
 				])
 			]);
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 		});
 	},
 
@@ -1655,7 +1670,7 @@ return view.extend({
 	/*
 	 * apk 手动安装：确认对话框 → package_install_start 后台执行 apk add --allow-untrusted
 	 * → 进度/日志对话框轮询 package_install_status（1 秒一次）→ 完成后通知并刷新列表。
-	 * 安装过程中禁用关闭按钮，避免任务状态丢失；任务本身在后端后台运行，关页不中断。
+	 * 安装过程中可随时关闭进度对话框（停止轮询）；任务本身在后端后台运行，关页不中断。
 	 */
 	open_package_install: function (item) {
 		var self = this;
@@ -2023,6 +2038,8 @@ return view.extend({
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, _('Create'))
@@ -2058,6 +2075,8 @@ return view.extend({
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, _('Rename'))
@@ -2116,7 +2135,7 @@ return view.extend({
 			var mode = build_mode();
 			var node = document.getElementById('fm_perm_preview');
 			if (node)
-				node.textContent = format_mode({ mode: mode, type: item.type, special: item.special });
+				node.textContent = format_mode({ mode: mode, type: item.type, special: item.special, is_link: item.is_link });
 		}
 
 		function row(label, prefix, cells) {
@@ -2203,6 +2222,8 @@ return view.extend({
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, _('Save'))
@@ -2258,7 +2279,9 @@ return view.extend({
 			});
 		}
 
-		return step(0);
+		return step(0).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Download failed')), 'danger');
+		});
 	},
 
 	/* 上传：把 File 读成 base64 分块写入，append 逐块拼接 */
@@ -2362,6 +2385,8 @@ return view.extend({
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, move ? _('Move') : _('Copy'))
@@ -2386,6 +2411,8 @@ return view.extend({
 			else {
 				ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 			}
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 		});
 	},
 
@@ -2401,6 +2428,8 @@ return view.extend({
 			else {
 				ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 			}
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 		});
 	},
 
@@ -2452,6 +2481,8 @@ return view.extend({
 							else {
 								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
+						}).catch(function (e) {
+							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
 						});
 					}
 				}, _('Delete'))
