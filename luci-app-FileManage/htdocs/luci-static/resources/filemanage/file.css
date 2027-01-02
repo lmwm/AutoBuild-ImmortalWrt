@@ -1825,12 +1825,6 @@
     gap: 8px;
 }
 
-/* 文本弹窗标题栏：可双击在默认大小与网页全屏之间切换 */
-.fm-text-title {
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-}
 
 .fm-text-editor {
     display: flex;

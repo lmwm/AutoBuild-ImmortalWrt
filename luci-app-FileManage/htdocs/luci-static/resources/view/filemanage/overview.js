@@ -1509,7 +1509,7 @@ return view.extend({
 					ro.observe(area);
 				} catch (e) { ro = null; }
 			}
-			window.addEventListener('resize', fit);
+			window.addEventListener('resize', reflow);
 
 			/*
 			 * 弹窗关闭后清理资源：ResizeObserver 与 window resize 监听器若不注销，
@@ -1522,7 +1522,6 @@ return view.extend({
 			 */
 			var closed = false;
 			var modal_el = null;
-			var title_el = null;
 			function cleanup() {
 				if (closed)
 					return;
@@ -1531,11 +1530,7 @@ return view.extend({
 					try { ro.disconnect(); } catch (e) {}
 					ro = null;
 				}
-				window.removeEventListener('resize', fit);
-				if (title_el) {
-					title_el.removeEventListener('dblclick', on_title_dblclick);
-					title_el = null;
-				}
+				window.removeEventListener('resize', reflow);
 				if (paint_timer) {
 					clearTimeout(paint_timer);
 					paint_timer = null;
@@ -1617,43 +1612,47 @@ return view.extend({
 			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
 
 			/*
-			 * 默认以小窗口打开（沿用 LuCI 默认 640px 宽、编辑区 60vh），不提供拖拽/滚轮缩放。
-			 * 双击标题栏在「默认大小」与「网页全屏」之间切换：全屏时弹窗占满视口（四周 16px），
-			 * 编辑区用 flex 撑满剩余高度；还原时清空内联样式回到默认尺寸。
+			 * 文本编辑弹窗按 720p（1280×720，16:9）作为默认窗口：
+			 * - 视口足够时保持 1280×720 并居中；
+			 * - 视口不足时按可用宽、高等比缩小，仍保持 16:9，四周至少留 16px；
+			 * - 窄竖屏下 16:9 算出的高度过小（编辑区几乎不可见），保持宽度、
+			 *   高度至少 400px，保证编辑区与底部按钮可用。
+			 * 编辑区用 flex 撑满弹窗剩余高度；不提供拖拽/滚轮/双击等缩放。
 			 */
-			var expanded = false;
+			var BASE_W = 1280;
+			var BASE_H = 720;
+			var WIN_MARGIN = 16;
+			var MIN_WIN_H = 400;
 
-			function apply_expanded() {
-				if (!modal_el)
+			function layout_modal() {
+				if (!modal_el || !editor)
 					return;
-				if (expanded) {
-					modal_el.style.width = 'calc(100vw - 32px)';
-					modal_el.style.maxWidth = 'calc(100vw - 32px)';
-					modal_el.style.height = 'calc(100vh - 32px)';
-					modal_el.style.maxHeight = 'calc(100vh - 32px)';
-					modal_el.style.margin = '16px auto';
-					editor.style.height = 'auto';
-					editor.style.flex = '1 1 auto';
-					editor.style.minHeight = '0';
-				}
-				else {
-					modal_el.style.width = '';
-					modal_el.style.maxWidth = '';
-					modal_el.style.height = '';
-					modal_el.style.maxHeight = '';
-					modal_el.style.margin = '';
-					editor.style.height = '';
-					editor.style.flex = '';
-					editor.style.minHeight = '';
-				}
+				var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || BASE_W;
+				var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || BASE_H;
+				var avail_w = Math.max(0, vw - WIN_MARGIN * 2);
+				var avail_h = Math.max(0, vh - WIN_MARGIN * 2);
+				var w = Math.min(BASE_W, avail_w, avail_h * 16 / 9);
+				var h = w * 9 / 16;
+				if (h < MIN_WIN_H)
+					h = Math.min(avail_h, MIN_WIN_H);
+				w = Math.max(0, Math.round(w));
+				h = Math.max(0, Math.round(h));
+				modal_el.style.width = w + 'px';
+				modal_el.style.maxWidth = w + 'px';
+				modal_el.style.height = h + 'px';
+				modal_el.style.maxHeight = h + 'px';
+				modal_el.style.margin = Math.max(WIN_MARGIN, Math.round((vh - h) / 2)) + 'px auto';
+				editor.style.height = 'auto';
+				editor.style.flex = '1 1 auto';
+				editor.style.minHeight = '0';
 				fit();
 			}
 
-			function on_title_dblclick(ev) {
-				if (ev.target && ev.target.closest && ev.target.closest('button, a, input'))
-					return;
-				expanded = !expanded;
-				apply_expanded();
+			function reflow() {
+				if (modal_el)
+					layout_modal();
+				else
+					fit();
 			}
 			apply_wrap();
 			fit();
@@ -1697,17 +1696,10 @@ return view.extend({
 					E('div', { 'class': 'fm-text-buttons' }, buttons)
 				])
 			]);
-			/* showModal 之后内容才挂到 .modal 上，此时给标题栏挂双击放大/还原并聚焦编辑框 */
+			/* showModal 之后内容才挂到 .modal 上，此时按视口计算默认窗口大小并聚焦编辑框 */
 			modal_el = editor.closest ? editor.closest('.modal') : null;
-			if (modal_el) {
-				title_el = modal_el.querySelector('h4');
-				if (title_el) {
-					title_el.classList.add('fm-text-title');
-					title_el.title = _('Double-click title bar to maximize or restore');
-					title_el.addEventListener('dblclick', on_title_dblclick);
-				}
-				fit();
-			}
+			if (modal_el)
+				layout_modal();
 			try {
 				area.focus();
 				area.setSelectionRange(0, 0);
