@@ -165,10 +165,10 @@ install_openclash_core() {
 install_openclash_core
 
 # 1.4) 本地 LuCI 应用：仓库根目录自带完整源码（标准 luci.mk 包），直接复制到 package/app
-#   luci-app-file（Makefile + htdocs/ + po/ + root/，后端在 root/usr/share/rpcd/ucode/）
+#   luci-app-FileManage（Makefile + htdocs/ + po/ + root/，后端在 root/usr/share/rpcd/ucode/）
 #   luci-app-ipv6fix（Makefile + luasrc/ + root/）
-#   构建时不再克隆上游、也不打补丁；旧别名 luci-app-harbor-file 一并清理。
-install_local_luci_app FileManage "$REPO_ROOT/luci-app-file" "root/usr/share/rpcd/ucode/filemgmt.uc" "luci-app-file"
+#   构建时不再克隆上游、也不打补丁；旧别名 luci-app-file / luci-app-harbor-file 一并清理。
+install_local_luci_app luci-app-FileManage "$REPO_ROOT/luci-app-FileManage" "root/usr/share/rpcd/ucode/filemgmt.uc" "luci-app-file"
 install_local_luci_app luci-app-ipv6fix "$REPO_ROOT/luci-app-ipv6fix" "luasrc/view/ipv6fix/index.htm"
 
 # OpenAppFilter（luci-app-oaf）已移除，克隆与 KCFLAGS 补丁一并删除；见 README。
@@ -225,7 +225,7 @@ prune_extra_themes
 # files/ 与固件根目录一一对应，合并进 base-files（其 Package/install 会 cp ./files/*），
 # 随源码树一起编译。执行时工作目录是源码树，故按脚本位置推导设备目录，
 # 并允许 DEVICE_DIR / DEVICE_FILES 覆盖；合并后逐项校验，缺失即失败。
-# BUILD_SH_DIR 已在脚本开头按位置推导（../../luci-app-file 与 files/ 定位需要它）
+# BUILD_SH_DIR 已在脚本开头按位置推导（../../luci-app-FileManage 与 files/ 定位需要它）
 DEVICE_DIR="${DEVICE_DIR:-$BUILD_SH_DIR}"
 DEVICE_FILES="${DEVICE_FILES:-$DEVICE_DIR/files}"
 

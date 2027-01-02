@@ -379,37 +379,28 @@ collections/luci-light      LUCI_DEPENDS 含 +luci-theme-bootstrap   ← 硬依�
 - `Device.yaml` 的 `disable` 段显式列出 5 个多余主题，防上游默认值回潮；
 - `99-cudy-tr3000-defaults` 把 `luci.themes.Argon` 与 `luci.main.mediaurlbase` 指到 `/luci-static/argon`，并删掉 `luci.themes.Bootstrap*` 三项 —— `luci-base` 的 `/etc/config/luci` 默认 `mediaurlbase` 就是 `/luci-static/bootstrap`，不改成 argon 会让页面去加载一个固件里不存在的主题资源。序号 `99-` 晚于主题包自带的 `30_luci-theme-bootstrap` / `30_luci-theme-argon`，覆盖顺序有保证。
 
-#### File 文件管理插件（仓库根目录自带完整可编译 LuCI 应用）
+#### 文件管理插件 `luci-app-FileManage`（仓库根目录自带完整可编译 LuCI 应用）
 
-从 2026-12-15 晚起，插件改名为 `file`（包名 `luci-app-file`，上游 `destan19/luci-app-harbor-file`），不再依赖上游克隆 + 构建期补丁，而是以**完整应用源码**放在仓库根目录 `luci-app-file/`：
+包名 `luci-app-FileManage`，显示名「文件管理」，源码在仓库根目录 `luci-app-FileManage/`，以 ucode + JS 实现（不再依赖 Lua）。路由 `admin/system/filemanage`（菜单「系统 → 文件管理」）。
 
 ```
-luci-app-file/
-├── Makefile                    # 标准 LuCI 应用：include $(TOPDIR)/feeds/luci/luci.mk，PKG_RELEASE:=4
-├── luasrc/controller/file.lua
-├── luasrc/view/file/index.htm               # 已内置精简 UI + Argon 皮肤 link
-├── htdocs/luci-static/resources/file/       # 原资源 + argon-skin.css
-├── po/zh_Hans/file.po                       # 上游 290 条 + 补充 5 条（已合并）
-├── root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo  # 编译产物，随主包安装
-├── root/etc/config/file                     # UCI 默认配置
-├── LICENSE / README.md
-└── tests/verify-template.sh、tests/verify-template.lua、tests/sdk-package.mk
+luci-app-FileManage/
+├── Makefile                                   # 标准 LuCI 应用（include luci.mk），PKG_NAME:=luci-app-FileManage
+├── htdocs/luci-static/resources/view/filemanage/overview.js   # LuCI JS 视图
+├── htdocs/luci-static/resources/filemanage/   # file.css + icons/*.svg
+├── po/zh_Hans/file.po                         # 中文翻译源（内置中文语言包同目录 lmo）
+├── root/usr/share/rpcd/ucode/filemgmt.uc      # rpcd ucode 后端（ubus 对象 filemgmt，22 个方法）
+├── root/usr/share/luci/menu.d/luci-app-FileManage.json        # 菜单路由
+├── root/usr/share/rpcd/acl.d/luci-app-FileManage.json         # ACL（组 luci-app-FileManage）
+├── root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo          # 内置中文语言包
+└── tests/verify.sh、tests/sdk-package.mk、tests/*.test.js
 ```
 
-**怎么编译**：
+**构建**：`Build.sh` 的 `1.4)` 段把 `luci-app-FileManage/` 复制到源码树 `package/app/luci-app-FileManage` 编译（同时清掉同名 feeds 链接与旧 `luci-app-file` / `luci-app-harbor-file`）；`Device.yaml` 启用 `- luci-app-FileManage`。完整源码树执行 `make package/luci-app-FileManage/compile V=s`；独立 SDK 用 `tests/sdk-package.mk` 作为 `package/file/Makefile`、源码作为 `package/file/src`，`make package/file/compile`。
 
-- 完整 OpenWrt/ImmortalWrt 源码树：把 `luci-app-file/` 放到源码树 `package/` 下，按标准 LuCI 应用执行 `make package/luci-app-file/compile V=s`。`Build.sh` 的 `1.4)` 段就是把这份源码用 `cp -a` 复制到 `package/app/luci-app-file`（同时清掉同名 feeds 链接与旧 `luci-app-harbor-file` 目录）——**不再从 GitHub 克隆，也不再运行补丁脚本**。
-- 独立 SDK（不带 feeds/luci.mk）：用 `tests/sdk-package.mk` 作为 `package/file/Makefile`，应用整包作为 `package/file/src`，`make package/file/compile`。
+**功能**：文件浏览 / 上传（同名确认/目录拒绝）/ 下载 / 新建 / 重命名 / 复制 / 移动（Win 风格目录选择器）/ 删除 / 权限 / 属性 / 压缩 / 解压（冲突预检）/ apk 手动安装 / 脚本执行（`execute_script`，15 秒超时）/ 文本查看与编辑（语法着色、JSON 美化保真、自动换行、光标与焦点框处理、窗口边缘拖拽缩放）/ 目录选择器 / 虚拟与内存文件徽标。包名统一 `luci-app-xxx`（xxx = FileManage），详细说明见 [`luci-app-FileManage/README.md`](luci-app-FileManage/README.md) 与 `Guides/HARBOR_FILE_DEV.md`。
 
-**已内置的改造**：
-
-- **Argon 3.x 皮肤**：`argon-skin.css` 把 `--fm-*` 映射到 Argon 3.x 的 `--surface-color` / `--text-strong` / `--focus-ring` 等 token（明暗由 Argon 自己切换，皮肤不写暗色值）；模板 `</style>` 后带 `<link ... argon-skin.css>`。
-- **精简 UI**：模板已移除侧栏 DOM/CSS/JS、`quick_access` 与 `this_pc` 两个虚拟视图及 `navigation` 调用，只保留目录浏览；启动直接打开 `/`，面包屑从「系统磁盘」开始，根目录时「上一级」置灰；主目录设置说明改为缩略图缓存说明。
-- **改名为 file**：controller 模块 `luci.controller.file`、模板 `view/file/index.htm`、静态资源 `/luci-static/resources/file/`、UCI `/etc/config/file`、路由 `admin/system/file`（别名 `admin/file`，FanchmWrt 的入口为 `admin/fwx_file`）；菜单与「关于」显示名均改为 File。
-- **中文界面**：`po/zh_Hans/file.po` 已补齐上游缺的 4 条（视频 Range 2 条、缩略图 2 条）+ 新主目录说明 1 条，并加入改名后的显示文案；`file_bundled.zh-cn.lmo` 由该 po 经 luci 的 `po2lmo` 编译，随主包安装到 `/usr/lib/lua/luci/i18n/`（独立文件名，避免与 `luci-i18n-file-zh-cn` 包的同名文件冲突；中文已内置，无需启用该 i18n 包）。
-
-**验证**：`bash luci-app-file/tests/verify-template.sh`（WSL Debian；依赖 `lua5.1`、`liblua5.1-0-dev`、`gcc`、`python3`）。脚本用真实 LuCI 模板解析器（luci `d6167ea0`）+ `po2lmo` 从 po 重编 lmo 与仓库逐字节比对，并断言皮肤/精简/中文。实测与结果见 `Guides/HARBOR_FILE_DEV.md` §6.8–6.10。
-
+**验证**：`bash luci-app-FileManage/tests/verify.sh`（WSL Debian，需要 `ucode`、`node`、`po2lmo`），当前 393 项断言。
 #### IPv6 修复（`luci-app-ipv6fix`）
 
 仓库根目录 `luci-app-ipv6fix/` 是完整的 LuCI 应用源码，由 `Build.sh` 的 `1.4.1)` 段复制到
