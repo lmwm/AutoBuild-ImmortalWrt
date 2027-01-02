@@ -34,6 +34,8 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 - 详情视图列为 名称 | 大小 | 权限 | 所有者/组 | 修改时间；权限固定三位字母占位 `r-x[555]`（缺位用 `-`）
 - 图标全部纯色 SVG（`currentColor`），区分普通目录、链接到目录、链接到文件、断链
 - 右键菜单：打开 / 上传 / 新建文件夹 / 新建文件 / 复制到 / 移动到 / 压缩 / 解压 / 属性 / 重命名 / 权限 / 删除；按视口边界自动翻转/夹紧，菜单项悬停高亮，支持 Esc、外部点击与滚动关闭
+- 属性弹窗权限只显示一次 `drwxr-xr-x[0755]` 风格权限串；权限修改为复选框矩阵（所有者/组/其他 × 读/写/执行 + SUID/SGID/Sticky），实时预览等价权限
+- 打开文件按类型区分：虚拟文件（/proc /sys /dev）只读文本查看；文本可编辑（截断/虚拟只读不保存）；图片/PDF/视频与软件包给提示+下载；二进制只预览前 4KB 并带下载与「仅显示前 X（共 Y）」提示
 - `/proc` `/sys` `/dev` 三个虚拟文件系统永远只读；其余系统目录可编辑（用户指定）
 - 设置页已删除，配置固化为常量（`view_mode=4`、`allow_system_operations=1`、`show_hidden_files=1`、`enable_thumbnails=0`、`home_dir=/tmp/root`）
 - uhttpd 超时不由本插件管理，沿用 uhttpd 包默认值 `60/30`
@@ -111,7 +113,7 @@ cd $SDK && make package/file/compile
 bash tests/verify.sh
 ```
 
-脚本检查目录结构、包依赖、ucode 编译、19 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、图标纯色、po 与 lmo 一致，共 187 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
+脚本检查目录结构、包依赖、ucode 编译、19 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、属性/权限/打开回归、图标纯色、po 与 lmo 一致，共 202 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
 
 ## 许可证
 
