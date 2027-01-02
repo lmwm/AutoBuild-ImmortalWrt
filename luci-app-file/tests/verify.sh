@@ -234,6 +234,12 @@ chk "po 末尾有结尾空行（po2lmo 才能编入最后一条）" "tail -c 2 '
 chk "右键菜单重复打开先调用旧 close（监听器不泄漏）" "grep -q 'this.__state.ctx_close' '$OV' && grep -q 'this.__state.ctx_close = close;' '$OV'"
 chk "上传链路有 catch 保护（读文件异常也提示并刷新）" "grep -q 'chain.then(function () {' '$OV' && grep -q '}).catch(function (e) {' '$OV' && grep -q '读文件或写入中途抛异常' '$OV'"
 
+# ---- 2027-01-02 r43：第四轮代码审查修复 ----
+chk ".fm-text-actions 只有一处顶层定义且 justify-content: space-between（旧遗留规则不再覆盖）" "[ \"\$(grep -c '^\\.fm-text-actions {' '$CSS')\" -eq 1 ] && awk '/^\\.fm-text-actions \\{/,/\\}/' '$CSS' | grep -q 'justify-content: space-between'"
+chk "旧模板遗留的 .fm-text-actions .fm-dialog-action 规则已删除" "! grep -q '\\.fm-text-actions \\.fm-dialog-action' '$CSS'"
+chk "CSS 花括号平衡（删除规则后不破坏语法）" "[ \"\$(tr -cd '{' < '$CSS' | wc -c)\" -eq \"\$(tr -cd '}' < '$CSS' | wc -c)\" ]"
+chk "open_item 注释与 apk 安装行为一致（不再写提示不提供安装）" "! grep -q '软件包 → 提示不提供安装' '$OV' && grep -q 'apk 走安装确认' '$OV'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log

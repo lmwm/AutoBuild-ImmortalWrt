@@ -2100,21 +2100,6 @@
     font-size: 12px;
 }
 
-.fm-text-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 0;
-}
-
-.fm-text-actions .fm-dialog-action {
-    min-width: 70px;
-    height: 30px;
-    padding: 0 14px;
-    font-size: 12px;
-}
 
 .fm-image-dialog,
 .fm-pdf-dialog,
@@ -2517,10 +2502,6 @@
         overflow-x: auto;
     }
 
-    .fm-text-actions .fm-dialog-action {
-        min-width: 58px;
-        padding: 0 10px;
-    }
 
     .fm-video-meta {
         display: block;
