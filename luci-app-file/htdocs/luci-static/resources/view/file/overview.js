@@ -816,6 +816,9 @@ return view.extend({
 	 * 文本查看/编辑。
 	 * - 虚拟文件（/proc /sys /dev）只读：后端用 timeout 子进程读取，界面不提供保存。
 	 * - 内容被截断（超过 2MB）时也不提供保存，避免把前 2MB 写回去毁掉原文件。
+	 * - 「自动换行」复选框：默认开启（等价 textarea 默认的软换行）；取消后设 wrap="off"
+	 *   并允许横向滚动，长行不会在视口边缘被折断，便于查看对齐的配置/日志。
+	 *   用户上次的选择记在 localStorage，下次打开沿用。
 	 */
 	open_text: function (item) {
 		var self = this;
@@ -837,11 +840,45 @@ return view.extend({
 
 			var area = E('textarea', {
 				'id': 'fm_text_editor',
-				'class': 'cbi-input-textarea',
+				'class': 'cbi-input-textarea fm-text-area',
 				'style': 'width:100%;height:60vh;font-family:Consolas,monospace',
 				'readonly': readonly ? 'readonly' : null
 			});
 			area.value = data.content;
+
+			var wrap_box = E('input', {
+				'type': 'checkbox',
+				'id': 'fm_text_wrap',
+				'class': 'fm-text-wrap-check'
+			});
+
+			var stored_wrap = null;
+			try { stored_wrap = window.localStorage.getItem('fm_text_wrap'); } catch (e) { stored_wrap = null; }
+			wrap_box.checked = stored_wrap !== '0';
+
+			function apply_wrap() {
+				if (wrap_box.checked) {
+					area.setAttribute('wrap', 'soft');
+					area.style.whiteSpace = '';
+					area.style.overflowX = '';
+				}
+				else {
+					area.setAttribute('wrap', 'off');
+					area.style.whiteSpace = 'pre';
+					area.style.overflowX = 'auto';
+				}
+			}
+
+			wrap_box.addEventListener('change', function () {
+				apply_wrap();
+				try { window.localStorage.setItem('fm_text_wrap', wrap_box.checked ? '1' : '0'); } catch (e) {}
+			});
+			apply_wrap();
+
+			var wrap_label = E('label', {
+				'class': 'fm-text-wrap-toggle',
+				'for': 'fm_text_wrap'
+			}, [ wrap_box, E('span', {}, _('Wrap lines')) ]);
 
 			var tip = item.path;
 			if (data.truncated)
@@ -872,7 +909,10 @@ return view.extend({
 			ui.showModal(item.name, [
 				E('p', {}, tip),
 				area,
-				E('div', { 'class': 'right' }, buttons)
+				E('div', { 'class': 'fm-text-actions' }, [
+					wrap_label,
+					E('div', { 'class': 'fm-text-buttons' }, buttons)
+				])
 			]);
 		});
 	},

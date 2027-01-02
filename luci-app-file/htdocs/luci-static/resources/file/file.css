@@ -1530,6 +1530,45 @@
     word-break: break-all;
 }
 
+/* ===== 文本查看/编辑弹窗：自动换行开关与底部操作栏 ===== */
+.fm-text-area {
+    box-sizing: border-box;
+    resize: vertical;
+}
+
+.fm-text-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.fm-text-wrap-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fm-text);
+    cursor: pointer;
+    font-size: 12px;
+    user-select: none;
+}
+
+.fm-text-wrap-check {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--fm-accent);
+    cursor: pointer;
+}
+
+.fm-text-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .fm-text-editor {
     display: flex;
     min-width: 0;

@@ -167,6 +167,14 @@ chk "后端 read_binary/read_chunk 拦截虚拟路径" "awk '/^\\tread_binary: \
 chk "后端不再用 Math.min（ucode 无 Math 对象）" "! grep -q 'Math\\.min' '$UC'"
 chk "新增文案已补中文翻译"                  "grep -q 'msgid \"Read-only\"' '$PO' && grep -q 'msgid \"Showing first %s of %s\"' '$PO' && grep -q 'msgid \"Package installation is not available in this view yet.\"' '$PO' && grep -q 'msgid \"Read permission\"' '$PO'"
 
+# ---- 2027-01-02 r37：文本查看自动换行开关 ----
+chk "文本弹窗有自动换行复选框（默认开启）"  "grep -q \"'id': 'fm_text_wrap'\" '$OV' && grep -q \"wrap_box.checked = stored_wrap !== '0';\" '$OV' && grep -q 'apply_wrap()' '$OV'"
+chk "关闭换行用 wrap=off 且 white-space:pre 可横向滚动" "grep -q \"area.setAttribute('wrap', 'off')\" '$OV' && grep -q \"area.style.whiteSpace = 'pre'\" '$OV' && grep -q \"area.style.overflowX = 'auto'\" '$OV'"
+chk "开启换行恢复 wrap=soft 软换行"          "grep -q \"area.setAttribute('wrap', 'soft')\" '$OV' && grep -q \"area.style.whiteSpace = ''\" '$OV'"
+chk "换行选择记在 localStorage"             "grep -q \"localStorage.setItem('fm_text_wrap'\" '$OV' && grep -q \"localStorage.getItem('fm_text_wrap')\" '$OV'"
+chk "换行开关有中文译文 Wrap lines→自动换行" "grep -q 'msgid \"Wrap lines\"' '$PO' && grep -q 'msgstr \"自动换行\"' '$PO'"
+chk "文本弹窗底部操作栏样式存在"            "grep -q '\\.fm-text-actions' '$CSS' && grep -q '\\.fm-text-wrap-toggle' '$CSS' && grep -q '\\.fm-text-wrap-check' '$CSS'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log
