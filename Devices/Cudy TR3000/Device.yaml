@@ -43,7 +43,7 @@ enable:
   # 已内置 Argon 皮肤、精简 UI（无侧栏/快速访问）与中文语言包，Build.sh 直接复制到
   # package/app/luci-app-file 编译，不再克隆上游、不再构建期打补丁。
   # 中文已内置，无需再启用 luci-i18n-file-zh-cn（避免同名 lmo 文件冲突）。
-  - luci-app-file
+  - FileManage
 
   # IPv6 修复（WAN 区域 + odhcpd）
   # 源码在仓库根目录 luci-app-ipv6fix/，Build.sh 的 1.4.1 段复制到 package/app。

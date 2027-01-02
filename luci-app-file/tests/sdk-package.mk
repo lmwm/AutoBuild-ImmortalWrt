@@ -19,9 +19,9 @@
 
 include $(TOPDIR)/rules.mk
 
-PKG_NAME:=luci-app-file
+PKG_NAME:=FileManage
 PKG_VERSION:=1.0
-PKG_RELEASE:=48
+PKG_RELEASE:=49
 PKG_LICENSE:=MIT
 PKGARCH:=all
 PKG_SOURCE:=
@@ -33,13 +33,13 @@ define Package/$(PKG_NAME)
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=FileManage (ucode + JS, zh-cn bundled)
+  TITLE:=文件管理 (ucode + JS, zh-cn bundled)
   DEPENDS:=+rpcd +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci
   PKGARCH:=all
 endef
 
 define Package/$(PKG_NAME)/description
-  FileManage for LuCI (ucode + JS): browse, upload, download, rename, delete,
+  FileManage (文件管理) for LuCI (ucode + JS): browse, upload, download, rename, delete,
   compress/extract, permissions and file properties. Simplified UI, bundled zh-cn catalog.
 endef
 

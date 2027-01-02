@@ -1,5 +1,5 @@
 msgid "FileManage"
-msgstr "FileManage"
+msgstr "文件管理"
 
 msgid "Quick access"
 msgstr "快捷访问"
@@ -1143,4 +1143,19 @@ msgstr "字号"
 
 msgid "Run this script as root?"
 msgstr "确定以 root 身份执行此脚本吗？"
+
+msgid "Select this folder"
+msgstr "选择此文件夹"
+
+msgid "No subfolders"
+msgstr "没有子文件夹"
+
+msgid "Loading"
+msgstr "加载中"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Ctrl + mouse wheel to zoom"
+msgstr "按住 Ctrl 滚动鼠标滚轮缩放"
 

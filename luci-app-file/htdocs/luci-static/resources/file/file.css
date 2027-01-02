@@ -151,10 +151,13 @@
     cursor: text;
     font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
     font-size: 13px;
+    /* 路径栏只读、点击即全选复制：不显示闪烁的插入光标，聚焦也不加焦点框 */
+    caret-color: transparent;
 }
 
 .fm-path-input:focus {
-    box-shadow: 0 0 0 2px var(--fm-accent-soft);
+    box-shadow: none;
+    outline: none;
 }
 
 /* 路径行最右侧的上传按钮：与工具按钮同尺寸，靠右贴合 */
@@ -1599,6 +1602,22 @@
     outline: none;
 }
 
+/*
+ * 点击编辑框时 Argon 主题会给 textarea:focus / :focus-visible 加蓝色边框与阴影
+ * （实测 border 1px solid rgb(94,114,228)、box-shadow 两道），叠在 .fm-code-editor
+ * 上形成一圈多余的焦点色框；编辑框只保留插入光标，不显示任何焦点边框/阴影。
+ */
+.fm-code-editor .fm-code-input,
+.fm-code-editor .fm-code-input:focus,
+.fm-code-editor .fm-code-input:focus-visible,
+.fm-code-editor textarea:focus,
+.fm-code-editor textarea:focus-visible {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
 /* 输入层滚动条出现时占右/下 17px 左右，着色层同步减掉内边距会错位；
    用「隐滚动条但仍可滚动」：输入层保留原生滚动，着色层不显示滚动条（overflow hidden 由 JS 同步 scrollTop）。 */
 
@@ -1806,19 +1825,11 @@
     gap: 8px;
 }
 
-.fm-text-zoom-btn {
-    min-width: 28px;
-    height: 26px;
-    padding: 0 8px;
-    border-radius: 6px;
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.fm-text-zoom-btn:disabled {
-    opacity: .45;
-    cursor: default;
+.fm-text-zoom-hint {
+    color: var(--fm-muted);
+    font-size: 11px;
+    user-select: none;
+    white-space: nowrap;
 }
 
 .fm-text-editor {
@@ -2708,4 +2719,95 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* ===== 目录选择器（复制到/移动到/解压） ===== */
+.fm-dir-picker-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.fm-dir-picker-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-soft);
+    color: var(--fm-text);
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fm-dir-picker-up {
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+
+.fm-dir-picker-up:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.fm-dir-picker-list {
+    height: min(46vh, 360px);
+    min-height: 140px;
+    overflow: auto;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-panel);
+    padding: 4px;
+}
+
+.fm-dir-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fm-text);
+    cursor: pointer;
+    font-size: 13px;
+    text-align: left;
+}
+
+.fm-dir-picker-row:hover,
+.fm-dir-picker-row:focus-visible {
+    background: var(--fm-accent-soft);
+    color: var(--fm-accent-text);
+}
+
+.fm-dir-picker-icon {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+}
+
+.fm-dir-picker-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fm-dir-picker-loading,
+.fm-dir-picker-empty {
+    padding: 16px 10px;
+    color: var(--fm-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.fm-dir-picker-actions {
+    margin-top: 10px;
 }

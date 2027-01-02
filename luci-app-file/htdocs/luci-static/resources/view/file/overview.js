@@ -1531,6 +1531,8 @@ return view.extend({
 					ro = null;
 				}
 				window.removeEventListener('resize', fit);
+				if (editor)
+					editor.removeEventListener('wheel', on_editor_wheel);
 				if (paint_timer) {
 					clearTimeout(paint_timer);
 					paint_timer = null;
@@ -1599,63 +1601,51 @@ return view.extend({
 				'for': 'fm_text_wrap'
 			}, [ wrap_box, E('span', {}, _('Wrap lines')) ]);
 
+			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
+
 			/*
-			 * 编辑框放大/缩小：5 档同时调整弹窗宽度与编辑区高度（默认第 2 档 640px/60vh），
-			 * 选择记在 localStorage['fm_text_zoom']，下次打开沿用；关闭时在 cleanup 里恢复
-			 * LuCI 共享 .modal 的原始宽度，避免影响其它弹窗。
+			 * 编辑框无极缩放：按住 Ctrl 滚动鼠标滚轮，按指数连续调整弹窗宽度与编辑区高度
+			 * （基础 640px / 60vh，缩放系数 0.6~2.0 连续变化，不设档位、不加过渡动画，
+			 * 避免跳动/闪烁）。系数记在 localStorage['fm_text_scale']，下次打开沿用；
+			 * 关闭时在 cleanup 里恢复 LuCI 共享 .modal 的原始宽度，避免影响其它弹窗。
 			 */
-			var ZOOM_LEVELS = [
-				{ w: 'min(480px, calc(100vw - 32px))', h: '40vh' },
-				{ w: 'min(640px, calc(100vw - 32px))', h: '60vh' },
-				{ w: 'min(820px, calc(100vw - 32px))', h: '70vh' },
-				{ w: 'min(1000px, calc(100vw - 32px))', h: '78vh' },
-				{ w: 'min(1200px, calc(100vw - 32px))', h: 'min(85vh, calc(100vh - 160px))' }
-			];
-			var zoom_index = 1;
+			var BASE_W = 640;
+			var BASE_H = 60;
+			var scale = 1;
 			try {
-				var stored_zoom = parseInt(window.localStorage.getItem('fm_text_zoom'), 10);
-				if (!isNaN(stored_zoom) && stored_zoom >= 0 && stored_zoom < ZOOM_LEVELS.length)
-					zoom_index = stored_zoom;
+				var stored_scale = parseFloat(window.localStorage.getItem('fm_text_scale'));
+				if (!isNaN(stored_scale) && stored_scale >= 0.6 && stored_scale <= 2.0)
+					scale = stored_scale;
 			} catch (e) {}
 
-			var zoom_out_btn = E('button', {
-				'type': 'button',
-				'class': 'btn fm-text-zoom-btn',
-				'title': _('Zoom out'),
-				'aria-label': _('Zoom out'),
-				'click': function () { set_zoom(zoom_index - 1); }
-			}, '−');
-			var zoom_in_btn = E('button', {
-				'type': 'button',
-				'class': 'btn fm-text-zoom-btn',
-				'title': _('Zoom in'),
-				'aria-label': _('Zoom in'),
-				'click': function () { set_zoom(zoom_index + 1); }
-			}, '+');
-
-			function apply_zoom() {
-				var lvl = ZOOM_LEVELS[zoom_index];
-				editor.style.height = lvl.h;
+			function apply_scale() {
+				var w = Math.round(BASE_W * scale);
+				var h = (BASE_H * scale).toFixed(1);
 				if (modal_el) {
-					modal_el.style.width = lvl.w;
-					modal_el.style.maxWidth = lvl.w;
+					modal_el.style.width = 'min(' + w + 'px, calc(100vw - 32px))';
+					modal_el.style.maxWidth = 'min(' + w + 'px, calc(100vw - 32px))';
 				}
-				zoom_out_btn.disabled = (zoom_index <= 0);
-				zoom_in_btn.disabled = (zoom_index >= ZOOM_LEVELS.length - 1);
+				editor.style.height = 'min(' + h + 'vh, calc(100vh - 160px))';
 				fit();
 			}
 
-			function set_zoom(next) {
-				if (next < 0)
-					next = 0;
-				if (next >= ZOOM_LEVELS.length)
-					next = ZOOM_LEVELS.length - 1;
-				zoom_index = next;
-				try { window.localStorage.setItem('fm_text_zoom', String(zoom_index)); } catch (e) {}
-				apply_zoom();
+			function on_editor_wheel(ev) {
+				if (!ev.ctrlKey && !ev.metaKey)
+					return;
+				ev.preventDefault();
+				var dy = ev.deltaY || 0;
+				if (ev.deltaMode === 1)
+					dy *= 16;
+				/* 每 100 单位滚轮约 14% 连续变化，无档位 */
+				scale = scale * Math.exp(-dy * 0.0015);
+				if (scale < 0.6) scale = 0.6;
+				if (scale > 2.0) scale = 2.0;
+				try { window.localStorage.setItem('fm_text_scale', String(scale)); } catch (e) {}
+				apply_scale();
 			}
+			editor.addEventListener('wheel', on_editor_wheel, { passive: false });
 
-			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
+			var zoom_hint = E('span', { 'class': 'fm-text-zoom-hint' }, _('Ctrl + mouse wheel to zoom'));
 			apply_wrap();
 			fit();
 
@@ -1694,13 +1684,13 @@ return view.extend({
 				E('p', {}, tip),
 				editor,
 				E('div', { 'class': 'fm-text-actions' }, [
-					E('div', { 'class': 'fm-text-tools' }, [ wrap_label, zoom_out_btn, zoom_in_btn ]),
+					E('div', { 'class': 'fm-text-tools' }, [ wrap_label, zoom_hint ]),
 					E('div', { 'class': 'fm-text-buttons' }, buttons)
 				])
 			]);
 			/* showModal 之后内容才挂到 .modal 上，此时再定位弹窗、套用缩放并聚焦编辑框 */
 			modal_el = editor.closest ? editor.closest('.modal') : null;
-			apply_zoom();
+			apply_scale();
 			try {
 				area.focus();
 				area.setSelectionRange(0, 0);
@@ -2154,9 +2144,10 @@ return view.extend({
 				[ _('Open'), function () { self.refresh(item.path); }, false ]
 			]);
 			groups.push([
-				[ _('Upload files'), function () { self.do_upload(item.path); }, false ],
-				[ _('New folder'), function () { self.prompt_create(item.path, 'dir'); }, false ],
-				[ _('New file'), function () { self.prompt_create(item.path, 'file'); }, false ]
+				/* 上传/新建始终作用于当前正在查看的目录，而不是右键选中的那个文件夹 */
+				[ _('Upload files'), function () { self.do_upload(self.__state.path); }, false ],
+				[ _('New folder'), function () { self.prompt_create(self.__state.path, 'dir'); }, false ],
+				[ _('New file'), function () { self.prompt_create(self.__state.path, 'file'); }, false ]
 			]);
 			groups.push([
 				[ _('Copy to'), function () { self.prompt_transfer(item, false); }, false ],
@@ -2641,51 +2632,110 @@ return view.extend({
 		input.click();
 	},
 
-	/* 复制/移动对话框：输入目标目录 */
-	prompt_transfer: function (item, move) {
+	/*
+	 * 目录选择器（Win 风格）：弹窗内显示当前路径、上一级按钮与目录列表，
+	 * 点击目录进入，底部「选择此文件夹」确认当前路径、「取消」关闭。
+	 * 供复制到 / 移动到 / 解压使用；不依赖手动输入路径。
+	 */
+	open_dir_picker: function (title, start_path, on_pick) {
 		var self = this;
-		var input = E('input', {
-			'class': 'cbi-input-text',
-			'type': 'text',
-			'style': 'width:100%',
-			'value': self.__state.path
-		});
+		var cur = start_path || self.__state.path || '/';
 
-		ui.showModal(move ? _('Move to') : _('Copy to'), [
-			E('p', {}, item.path),
-			input,
-			E('div', { 'class': 'right' }, [
+		var path_node = E('div', { 'class': 'fm-dir-picker-path' }, cur);
+		var list_node = E('div', { 'class': 'fm-dir-picker-list' });
+		var up_btn = E('button', {
+			'type': 'button',
+			'class': 'btn fm-dir-picker-up',
+			'click': function () { if (cur !== '/') load(parent_of(cur)); }
+		}, _('Up'));
+
+		function render() {
+			path_node.textContent = cur;
+			up_btn.disabled = (cur === '/');
+		}
+
+		function load(path) {
+			list_node.innerHTML = '';
+			list_node.appendChild(E('div', { 'class': 'fm-dir-picker-loading' }, _('Loading') + '…'));
+			callList(path).then(function (res) {
+				if (!res || res.code !== 0) {
+					list_node.innerHTML = '';
+					list_node.appendChild(E('div', { 'class': 'fm-dir-picker-empty' }, backend_message(res, _('Failed'))));
+					return;
+				}
+				var data = res.data || {};
+				cur = data.path || path;
+				render();
+				list_node.innerHTML = '';
+				var dirs = (data.items || []).filter(function (it) {
+					return it.type === 'directory' && !it.is_link && !it.virtual && !it.special;
+				});
+				if (!dirs.length) {
+					list_node.appendChild(E('div', { 'class': 'fm-dir-picker-empty' }, _('No subfolders')));
+					return;
+				}
+				dirs.forEach(function (it) {
+					var row = E('button', {
+						'type': 'button',
+						'class': 'fm-dir-picker-row',
+						'click': function () { load(it.path); }
+					}, [
+						E('img', {
+							'class': 'fm-dir-picker-icon',
+							'src': icon_url('folder_dir'),
+							'alt': '',
+							'width': '18',
+							'height': '18'
+						}),
+						E('span', { 'class': 'fm-dir-picker-name' }, it.name)
+					]);
+					list_node.appendChild(row);
+				});
+			}).catch(function (e) {
+				list_node.innerHTML = '';
+				list_node.appendChild(E('div', { 'class': 'fm-dir-picker-empty' }, (e && e.message) || _('Failed')));
+			});
+		}
+
+		ui.showModal(title, [
+			E('div', { 'class': 'fm-dir-picker-bar' }, [ up_btn, path_node ]),
+			list_node,
+			E('div', { 'class': 'right fm-dir-picker-actions' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				' ',
 				E('button', {
 					'class': 'cbi-button cbi-button-apply',
 					'click': function () {
-						var raw_dest = input.value.trim();
-						if (!raw_dest || raw_dest.charAt(0) !== '/') {
-							ui.addNotification(null, E('p', {}, _('Invalid path')), 'danger');
-							return;
-						}
-						var dest_dir = raw_dest.replace(/\/+$/, '') || '/';
-						var dest = dest_dir === '/' ? '/' + item.name : dest_dir + '/' + item.name;
-
-						callCopyMove(item.path, dest, move).then(function (r) {
-							if (r && r.code === 0) {
-								ui.hideModal();
-								self.refresh(self.__state.path);
-							}
-							else {
-								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
-							}
-						}).catch(function (e) {
-							ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
-						});
+						var chosen = cur;
+						ui.hideModal();
+						on_pick(chosen);
 					}
-				}, move ? _('Move') : _('Copy'))
+				}, _('Select this folder'))
 			])
 		]);
 
-		input.focus();
-		input.select();
+		render();
+		load(cur);
+	},
+
+	/* 复制/移动：先弹出目录选择器，选中后执行 copy_move */
+	prompt_transfer: function (item, move) {
+		var self = this;
+
+		self.open_dir_picker(move ? _('Move to') : _('Copy to'), self.__state.path, function (dest_dir) {
+			var dest = dest_dir === '/' ? '/' + item.name : dest_dir + '/' + item.name;
+			callCopyMove(item.path, dest, move).then(function (r) {
+				if (r && r.code === 0) {
+					ui.addNotification(null, E('p', {}, _('Done')), 'info');
+					self.refresh(self.__state.path);
+				}
+				else {
+					ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
+				}
+			}).catch(function (e) {
+				ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
+			});
+		});
 	},
 
 	/* 压缩：把选中项打成 tar.gz 放到当前目录 */
@@ -2707,20 +2757,22 @@ return view.extend({
 		});
 	},
 
-	/* 解压到当前目录 */
+	/* 解压：先弹出目录选择器，选中后解压到该目录 */
 	do_extract: function (item) {
 		var self = this;
 
-		callExtract(item.path, self.__state.path).then(function (r) {
-			if (r && r.code === 0) {
-				ui.addNotification(null, E('p', {}, _('Extracted')), 'info');
-				self.refresh(self.__state.path);
-			}
-			else {
-				ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
-			}
-		}).catch(function (e) {
-			ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
+		self.open_dir_picker(_('Extract'), self.__state.path, function (target_dir) {
+			callExtract(item.path, target_dir).then(function (r) {
+				if (r && r.code === 0) {
+					ui.addNotification(null, E('p', {}, _('Extracted')), 'info');
+					self.refresh(self.__state.path);
+				}
+				else {
+					ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
+				}
+			}).catch(function (e) {
+				ui.addNotification(null, E('p', {}, (e && e.message) || _('Failed')), 'danger');
+			});
 		});
 	},
 
