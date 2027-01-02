@@ -264,6 +264,13 @@ chk "save_text 仅在原属主/属组非 root 时才 chown（root 文件不做�
 chk "save_text chown 失败不阻断保存（try/catch 忽略）" "awk '/^\\tsave_text: \\{/,/^\\t\\},/' '$UC' | grep -q 'try { chown(tmp, old_uid, old_gid); } catch (e) {}'"
 chk "extract 有成员列表函数（tar -tzf / unzip -Z1）" "grep -q 'function list_archive_members(path)' '$UC' && grep -q \"tar -tzf \" '$UC' && grep -q \"unzip -Z1 \" '$UC'"
 chk "extract 解压前预检同名冲突并拒绝覆盖（Target already exists）" "grep -q 'function archive_member_rel(name)' '$UC' && awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q 'let members = list_archive_members(path);' && awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q \"return fail('Target already exists');\""
+chk "extract 逐级组件检查：已存在符号链接/非目录中间组件一律拒绝（防写到目标目录外）" "grep -qF \"if (ex.type == 'link') {\" '$UC' && grep -qF \"if (ex.type != 'directory') {\" '$UC' && grep -qF \"let parts = split(rel, '/')\" '$UC' && grep -qF 'cur = join_path(cur, parts[idx]);' '$UC'"
+chk "extract 目录条目与已存在真实目录允许合并（symlink 不算目录）" "awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q \"if (ex.type == 'directory' && is_dir_member)\" && awk '/^\\textract: \\{/,/^\\t\\},/' '$UC' | grep -q \"if (ex.type == 'link') {\""
+
+# ---- 2027-01-02 r47：第八轮代码审查修复 ----
+chk "上传前先列目标目录并检查同名冲突" "awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q 'callList(target_dir).then(function (res) {' && awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q 'var conflicts = \\[\\];'"
+chk "上传同名普通文件弹确认框（旧版 Replace 文案），按钮 Cancel/Replace" "awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q 'The following files already exist. Replace them with the uploaded files?' && awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q \"_('Replace')\" && grep -q 'msgid \"Replace\"' '$PO' && grep -q 'msgid \"The following files already exist. Replace them with the uploaded files?\"' '$PO'"
+chk "上传同名目录/符号链接/特殊文件被拒绝并提示" "awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q \"if (it.type === 'directory' || it.is_link || it.special)\" && awk '/^\\tdo_upload: function \\(target_dir\\)/,/^\\t\\},/' '$OV' | grep -q \"_('A directory or special file already uses this name')\" && grep -q 'msgid \"A directory or special file already uses this name\"' '$PO'"
 chk "extract 成员相对路径解析处理 ../ 与绝对路径" "grep -q 'function archive_member_rel(name)' '$UC' && grep -q \"if (seg == '..')\" '$UC' && grep -q \"return join('/', stack);\" '$UC'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----

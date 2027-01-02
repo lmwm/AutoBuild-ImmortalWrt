@@ -2377,57 +2377,106 @@ return view.extend({
 			var files = Array.prototype.slice.call(this.files || []);
 			if (!files.length) return;
 
-			var chain = Promise.resolve();
-			files.forEach(function (file) {
-				chain = chain.then(function () {
-					return file.arrayBuffer().then(function (buf) {
-						var bytes = new Uint8Array(buf);
-						var step = 0, chunk = 131072, first = true;
+			/*
+			 * 上传前先看目标目录已有条目：同名普通文件要用户确认替换（旧版行为，
+			 * po 里已有文案）；同名目录或符号链接等非普通文件一律拒绝，
+			 * 避免 write_chunk 把目录当文件写或静默覆盖。list 失败时直接上传。
+			 */
+			callList(target_dir).then(function (res) {
+				var existing = {};
+				if (res && res.code === 0 && res.data && res.data.items) {
+					res.data.items.forEach(function (it) { existing[it.name] = it; });
+				}
+				var conflicts = [];
+				var blocked = [];
+				files.forEach(function (file) {
+					var it = existing[file.name];
+					if (!it) return;
+					if (it.type === 'directory' || it.is_link || it.special)
+						blocked.push(file.name);
+					else
+						conflicts.push(file.name);
+				});
+				if (blocked.length) {
+					ui.addNotification(null, E('p', {},
+						_('A directory or special file already uses this name') + ': ' + blocked.join(', ')), 'danger');
+					input.value = '';
+					return;
+				}
+				if (conflicts.length) {
+					ui.showModal(_('Upload files'), [
+						E('p', {}, _('The following files already exist. Replace them with the uploaded files?')),
+						E('ul', {}, conflicts.map(function (n) { return E('li', {}, n); })),
+						E('div', { 'class': 'right' }, [
+							E('button', { 'class': 'btn', 'click': function () { ui.hideModal(); input.value = ''; } }, _('Cancel')),
+							' ',
+							E('button', {
+								'class': 'cbi-button cbi-button-apply',
+								'click': function () { ui.hideModal(); start_upload(files); }
+							}, _('Replace'))
+						])
+					]);
+					return;
+				}
+				start_upload(files);
+			}).catch(function () {
+				/* 预检请求失败不阻断上传（如权限受限），交给后端返回错误 */
+				start_upload(files);
+			});
 
-						function writeChunk() {
-							if (step >= bytes.length) {
-								/*
-								 * 0 字节文件也必须调一次 write_chunk（data 为空、append=false），
-								 * 否则后端永远不会创建这个文件。非空文件最后一块写完后直接结束，
-								 * 由外层 chain 统一 refresh 一次。
-								 */
-								if (first)
-									return callWriteChunk(target_dir + '/' + file.name, '', false).then(function (res) {
-										if (!res || res.code !== 0)
-											ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
-									});
-								return Promise.resolve();
-							}
-							var slice = bytes.subarray(step, step + chunk);
-							var bin = '';
-							for (var i = 0; i < slice.length; i++)
-								bin += String.fromCharCode(slice[i]);
+			function start_upload(list) {
+				var chain = Promise.resolve();
+				list.forEach(function (file) {
+					chain = chain.then(function () {
+						return file.arrayBuffer().then(function (buf) {
+							var bytes = new Uint8Array(buf);
+							var step = 0, chunk = 131072, first = true;
 
-							return callWriteChunk(target_dir + '/' + file.name, btoa(bin), !first).then(function (res) {
-								if (!res || res.code !== 0) {
-									ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
-									return;
+							function writeChunk() {
+								if (step >= bytes.length) {
+									/*
+									 * 0 字节文件也必须调一次 write_chunk（data 为空、append=false），
+									 * 否则后端永远不会创建这个文件。非空文件最后一块写完后直接结束，
+									 * 由外层 chain 统一 refresh 一次。
+									 */
+									if (first)
+										return callWriteChunk(target_dir + '/' + file.name, '', false).then(function (res) {
+											if (!res || res.code !== 0)
+												ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
+										});
+									return Promise.resolve();
 								}
-								step += slice.length;
-								first = false;
-								return writeChunk();
-							});
-						}
+								var slice = bytes.subarray(step, step + chunk);
+								var bin = '';
+								for (var i = 0; i < slice.length; i++)
+									bin += String.fromCharCode(slice[i]);
 
-						return writeChunk();
+								return callWriteChunk(target_dir + '/' + file.name, btoa(bin), !first).then(function (res) {
+									if (!res || res.code !== 0) {
+										ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
+										return;
+									}
+									step += slice.length;
+									first = false;
+									return writeChunk();
+								});
+							}
+
+							return writeChunk();
+						});
 					});
 				});
-			});
 
-			chain.then(function () {
-				input.value = '';
-				self.refresh(target_dir);
-			}).catch(function (e) {
-				/* 读文件或写入中途抛异常：提示并刷新，避免界面无反馈且输入框残留旧值 */
-				ui.addNotification(null, E('p', {}, (e && e.message) || _('Upload failed')), 'danger');
-				input.value = '';
-				self.refresh(target_dir);
-			});
+				chain.then(function () {
+					input.value = '';
+					self.refresh(target_dir);
+				}).catch(function (e) {
+					/* 读文件或写入中途抛异常：提示并刷新，避免界面无反馈且输入框残留旧值 */
+					ui.addNotification(null, E('p', {}, (e && e.message) || _('Upload failed')), 'danger');
+					input.value = '';
+					self.refresh(target_dir);
+				});
+			}
 		};
 
 		input.click();

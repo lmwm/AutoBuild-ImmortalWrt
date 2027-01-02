@@ -1725,10 +1725,13 @@ const methods = {
 				return fail('Unsupported archive format');
 
 			/*
-			 * 解压前预检同名冲突：tar -xzf 与 unzip -o 都会静默覆盖目标目录里已有的
-			 * 同名文件（实测 victim.txt 原内容被归档内容替换且返回 code:0），
-			 * 与 create/rename/copy/archive 的「拒绝覆盖」不一致。成员本身是目录条目
-			 * 且目标已是目录时允许合并，其余已存在即拒绝，避免数据被静默替换。
+			 * 解压前预检冲突：tar -xzf 与 unzip -o 都会静默覆盖目标目录里已有的同名文件
+			 * （实测 victim.txt 被归档内容替换且返回 code:0）；更严重的是目标目录里
+			 * 已有的符号链接子目录会被 tar/unzip 跟随，把成员写到目标目录之外
+			 * （实测 sub -> /tmp/out 时 sub/pwn.txt 被写进 /tmp/out）。
+			 * 逐个成员逐级检查组件：中间/末级已存在的符号链接一律拒绝；
+			 * 中间组件不是目录、或末级已存在非目录（或目录条目压到文件上）都拒绝；
+			 * 目录条目与已存在的真实目录允许合并。
 			 */
 			let members = list_archive_members(path);
 			if (members != null) {
@@ -1736,15 +1739,35 @@ const methods = {
 					let rel = archive_member_rel(name);
 					if (rel == '')
 						continue;
-					let dst = join_path(target, rel);
-					let ex = null;
-					try { ex = lstat(dst); } catch (e) { ex = null; }
-					if (ex == null)
-						continue;
 					let is_dir_member = (substr(name, length(name) - 1) == '/');
-					if (ex.type == 'directory' && is_dir_member)
-						continue;
-					return fail('Target already exists');
+					let parts = split(rel, '/');
+					let cur = target;
+					let conflict = false;
+					for (let idx = 0; idx < length(parts); idx++) {
+						cur = join_path(cur, parts[idx]);
+						let ex = null;
+						try { ex = lstat(cur); } catch (e) { ex = null; }
+						if (ex == null)
+							break;
+						let last = (idx == length(parts) - 1);
+						if (ex.type == 'link') {
+							conflict = true;
+							break;
+						}
+						if (!last) {
+							if (ex.type != 'directory') {
+								conflict = true;
+								break;
+							}
+							continue;
+						}
+						if (ex.type == 'directory' && is_dir_member)
+							continue;
+						conflict = true;
+						break;
+					}
+					if (conflict)
+						return fail('Target already exists');
 				}
 			}
 
