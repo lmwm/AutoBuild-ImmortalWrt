@@ -1077,3 +1077,22 @@ msgstr "未选择项目"
 
 msgid "Invalid destination"
 msgstr "目标路径无效"
+
+msgid "Only virtual filesystems are read-only"
+msgstr "仅虚拟文件系统为只读"
+
+msgid "Path is not a directory"
+msgstr "路径不是目录"
+
+msgid "Read directory failed"
+msgstr "读取目录失败"
+
+msgid "Invalid name"
+msgstr "名称无效"
+
+msgid "Name is required"
+msgstr "名称不能为空"
+
+msgid "Name too long"
+msgstr "名称过长"
+

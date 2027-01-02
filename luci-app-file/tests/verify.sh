@@ -226,6 +226,14 @@ chk "copy_tree 普通文件分块复制（64KB，避免整文件读入内存）"
 chk "archive 拒绝覆盖已存在目标"            "awk '/^\\tarchive: \\{/,/^\\t\\},/' '$UC' | grep -q 'Target already exists'"
 chk "pkg_finalize_state 启动 5 秒宽限期（避免 pgrep 尚未看到进程时误判失败）" "grep -q 'age > 5' '$UC' && grep -q 'let age = started > 0 ? time() - started : 0;' '$UC'"
 
+# ---- 2027-01-02 r42：第三轮代码审查修复 ----
+chk "后端消息统一经 backend_message() 翻译（不再直接显示英文 res.message）" "grep -q 'function backend_message(res, fallback)' '$OV' && [ \"\$(grep -c 'backend_message(' '$OV')\" -ge 16 ] && ! grep -qE '\\((res|r) && (res|r)\\.message\\) \\|\\| _\\(' '$OV'"
+chk "安装进度初始状态消息也经翻译"          "grep -q 'backend_message(initial, _(.Installing package.))' '$OV'"
+chk "新增 6 条后端消息中文译文齐全（含 Name too long 等）" "grep -q 'msgid \"Name too long\"' '$PO' && grep -q 'msgid \"Name is required\"' '$PO' && grep -q 'msgid \"Invalid name\"' '$PO' && grep -q 'msgid \"Path is not a directory\"' '$PO' && grep -q 'msgid \"Read directory failed\"' '$PO' && grep -q 'msgid \"Only virtual filesystems are read-only\"' '$PO'"
+chk "po 末尾有结尾空行（po2lmo 才能编入最后一条）" "tail -c 2 '$PO' | od -An -c | grep -q '\\\\n  \\\\n'"
+chk "右键菜单重复打开先调用旧 close（监听器不泄漏）" "grep -q 'this.__state.ctx_close' '$OV' && grep -q 'this.__state.ctx_close = close;' '$OV'"
+chk "上传链路有 catch 保护（读文件异常也提示并刷新）" "grep -q 'chain.then(function () {' '$OV' && grep -q '}).catch(function (e) {' '$OV' && grep -q '读文件或写入中途抛异常' '$OV'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log

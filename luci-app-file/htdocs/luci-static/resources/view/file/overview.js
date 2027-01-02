@@ -173,6 +173,18 @@ function icon_url(name) {
 	return L.resource(ICON_DIR + '/' + name + '.svg');
 }
 
+/*
+ * 后端返回的 message 是英文（如 'Target already exists'），po 里已有对应中文译文，
+ * 但前端直接显示 res.message 时不会经过翻译函数。统一用本函数取错误文案：
+ * 有后端消息先按当前语言翻译，翻译不到（或为空）回退到前端自带的 _() 文案。
+ */
+function backend_message(res, fallback) {
+	var raw = res && res.message;
+	if (raw)
+		return _(String(raw));
+	return fallback;
+}
+
 /* ---------------- 路径与权限 ---------------- */
 
 function parent_of(path) {
@@ -985,7 +997,7 @@ return view.extend({
 
 		return callList(path || self.__state.path).then(function (res) {
 			if (!res || res.code !== 0) {
-				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(res, _('Failed'))), 'danger');
 				return;
 			}
 
@@ -1292,7 +1304,7 @@ return view.extend({
 
 		callReadText(item.path).then(function (res) {
 			if (!res || res.code !== 0) {
-				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(res, _('Failed'))), 'danger');
 				return;
 			}
 
@@ -1489,7 +1501,7 @@ return view.extend({
 								ui.addNotification(null, E('p', {}, _('Saved')), 'info');
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
@@ -1517,7 +1529,7 @@ return view.extend({
 
 		callReadBinary(item.path, 0).then(function (res) {
 			if (!res || res.code !== 0) {
-				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(res, _('Failed'))), 'danger');
 				return;
 			}
 
@@ -1675,7 +1687,7 @@ return view.extend({
 
 		callPackageInstallStart(item.path).then(function (res) {
 			if (!res || res.code !== 0) {
-				ui.addNotification(null, E('p', {}, (res && res.message) || _('Package installation failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(res, _('Package installation failed'))), 'danger');
 				return;
 			}
 			self.show_package_install_progress(item, res.data);
@@ -1692,7 +1704,7 @@ return view.extend({
 			return;
 		}
 
-		var status_node = E('div', { 'class': 'fm-pkg-status' }, initial.message || _('Installing package'));
+		var status_node = E('div', { 'class': 'fm-pkg-status' }, backend_message(initial, _('Installing package')));
 		var log_node = E('pre', { 'class': 'fm-pkg-log' }, initial.log || _('No log yet'));
 		var detail_node = E('div', { 'class': 'fm-pkg-detail' }, '');
 
@@ -1861,6 +1873,15 @@ return view.extend({
 
 	show_context_menu: function (ev, item) {
 		var self = this;
+
+		/*
+		 * 已有菜单打开时再次触发（键盘菜单键、连续右键等）：先调用上一次的 close，
+		 * 把它的 document/window 监听器一并注销，只删 DOM 会留下泄漏的监听器。
+		 */
+		if (this.__state.ctx_close) {
+			this.__state.ctx_close();
+			this.__state.ctx_close = null;
+		}
 		var old = document.getElementById('fm_ctx_menu');
 
 		if (old)
@@ -1918,7 +1939,10 @@ return view.extend({
 			document.removeEventListener('keydown', on_key, true);
 			window.removeEventListener('resize', close);
 			window.removeEventListener('scroll', on_scroll, true);
+			if (self.__state.ctx_close === close)
+				self.__state.ctx_close = null;
 		};
+		this.__state.ctx_close = close;
 
 		/* 点在菜单外或按 Esc 关闭；点菜单内交给按钮 click 处理 */
 		var on_down = function (e) {
@@ -1997,7 +2021,7 @@ return view.extend({
 								self.refresh(dir);
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
@@ -2032,7 +2056,7 @@ return view.extend({
 								self.refresh(self.__state.path);
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
@@ -2177,7 +2201,7 @@ return view.extend({
 								self.refresh(self.__state.path);
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
@@ -2200,7 +2224,7 @@ return view.extend({
 		function step(offset) {
 			return callReadChunk(item.path, offset, chunk).then(function (res) {
 				if (!res || res.code !== 0) {
-					ui.addNotification(null, E('p', {}, (res && res.message) || _('Download failed')), 'danger');
+					ui.addNotification(null, E('p', {}, backend_message(res, _('Download failed'))), 'danger');
 					return;
 				}
 
@@ -2264,7 +2288,7 @@ return view.extend({
 								if (first)
 									return callWriteChunk(target_dir + '/' + file.name, '', false).then(function (res) {
 										if (!res || res.code !== 0)
-											ui.addNotification(null, E('p', {}, (res && res.message) || _('Upload failed')), 'danger');
+											ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
 									});
 								return Promise.resolve();
 							}
@@ -2275,7 +2299,7 @@ return view.extend({
 
 							return callWriteChunk(target_dir + '/' + file.name, btoa(bin), !first).then(function (res) {
 								if (!res || res.code !== 0) {
-									ui.addNotification(null, E('p', {}, (res && res.message) || _('Upload failed')), 'danger');
+									ui.addNotification(null, E('p', {}, backend_message(res, _('Upload failed'))), 'danger');
 									return;
 								}
 								step += slice.length;
@@ -2290,6 +2314,11 @@ return view.extend({
 			});
 
 			chain.then(function () {
+				input.value = '';
+				self.refresh(target_dir);
+			}).catch(function (e) {
+				/* 读文件或写入中途抛异常：提示并刷新，避免界面无反馈且输入框残留旧值 */
+				ui.addNotification(null, E('p', {}, (e && e.message) || _('Upload failed')), 'danger');
 				input.value = '';
 				self.refresh(target_dir);
 			});
@@ -2331,7 +2360,7 @@ return view.extend({
 								self.refresh(self.__state.path);
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
@@ -2355,7 +2384,7 @@ return view.extend({
 				self.refresh(self.__state.path);
 			}
 			else {
-				ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 			}
 		});
 	},
@@ -2370,7 +2399,7 @@ return view.extend({
 				self.refresh(self.__state.path);
 			}
 			else {
-				ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+				ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 			}
 		});
 	},
@@ -2421,7 +2450,7 @@ return view.extend({
 								self.refresh(self.__state.path);
 							}
 							else {
-								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+								ui.addNotification(null, E('p', {}, backend_message(r, _('Failed'))), 'danger');
 							}
 						});
 					}
