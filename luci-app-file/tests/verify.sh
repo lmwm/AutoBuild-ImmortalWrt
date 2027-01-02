@@ -149,6 +149,24 @@ chk "菜单项悬停/聚焦/当前项统一淡强调底高亮" "awk '/\\.fm-cont
 chk "菜单项危险项使用危险色"               "awk '/\\.fm-context-menu button\\.is-danger \\{/,/\\}/' '$CSS' | grep -q 'color: var(--fm-danger)'"
 chk "菜单宽度/高度受视口约束并允许滚动"    "awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'max-width: calc(100vw - 16px)' && awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'max-height: calc(100vh - 16px)' && awk '/\\.fm-context-menu \\{/,/\\}/' '$CSS' | grep -q 'overflow-y: auto'"
 
+# ---- 2027-01-02 r36：属性权限去重、权限修改复选框、打开文件按类型区分 ----
+PO="$APP/po/zh_Hans/file.po"
+chk "属性弹窗权限只显示一次（不再拼 item.mode 重复数字）" "grep -q \"\\\\[ _('Permissions'), format_mode(item) \\\\],\" '$OV' && ! grep -q \"format_mode(item) + ' (' + (item.mode\" '$OV'"
+chk "权限修改使用复选框矩阵（读/写/执行 × 所有者/组/其他）" "grep -q \"'fm-perm-table'\" '$OV' && grep -q 'fm-perm-check' '$OV' && grep -q \"checkbox('owner-r'\" '$OV' && grep -q \"checkbox('other-x'\" '$OV'"
+chk "权限修改含 SUID/SGID/Sticky 特殊位"    "grep -q \"checkbox('special-setuid'\" '$OV' && grep -q \"checkbox('special-setgid'\" '$OV' && grep -q \"checkbox('special-sticky'\" '$OV'"
+chk "权限修改实时预览 ls 风格权限串"        "grep -q \"'id': 'fm_perm_preview'\" '$OV' && grep -q 'preview_mode' '$OV'"
+chk "符号链接权限对话框禁用保存并说明"      "grep -q 'var is_link = !!item.is_link;' '$OV' && grep -q 'Cannot change permissions of a symbolic link' '$OV'"
+chk "权限矩阵有对应 CSS（表格/复选框/预览）" "grep -q '\\.fm-perm-table' '$CSS' && grep -q '\\.fm-perm-check' '$CSS' && grep -q '\\.fm-perm-preview' '$CSS'"
+chk "打开分派：虚拟文件走只读 open_text"    "grep -q 'if (item.virtual) {' '$OV' && grep -q 'self.open_text(item);' '$OV'"
+chk "打开分派：新增软件包提示与断链提示"    "grep -q \"item.preview === 'package'\" '$OV' && grep -q 'Package installation is not available in this view yet.' '$OV' && grep -q 'item.is_link && item.link_broken' '$OV'"
+chk "打开分派：二进制预览含下载按钮与截断提示" "grep -q 'Showing first %s of %s' '$OV' && grep -q \"_('Download')\" '$OV' && grep -q 'self.do_download(item)' '$OV'"
+chk "文本查看：虚拟/截断只读，不提供保存"    "grep -q 'var readonly = !!data.truncated || !!data.virtual || !!item.virtual;' '$OV' && grep -q 'if (!readonly) {' '$OV'"
+chk "后端二进制预览上限 4KB（避免 128KB 慢请求）" "grep -q 'const MAX_BINARY_CHUNK = 4 \\* 1024;' '$UC'"
+chk "后端 read_text 虚拟文件用 timeout 子进程读" "grep -q 'timeout 2 head -c ' '$UC' && grep -q \"fp.read('line')\" '$UC' && grep -q 'popen(' '$UC'"
+chk "后端 read_binary/read_chunk 拦截虚拟路径" "awk '/^\\tread_binary: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_virtual_path(path)' && awk '/^\\tread_chunk: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_virtual_path(path)'"
+chk "后端不再用 Math.min（ucode 无 Math 对象）" "! grep -q 'Math\\.min' '$UC'"
+chk "新增文案已补中文翻译"                  "grep -q 'msgid \"Read-only\"' '$PO' && grep -q 'msgid \"Showing first %s of %s\"' '$PO' && grep -q 'msgid \"Package installation is not available in this view yet.\"' '$PO' && grep -q 'msgid \"Read permission\"' '$PO'"
+
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then
   SORT_LOG=/tmp/fm-sort-engine-test.log

@@ -1341,6 +1341,112 @@
 #fm_property_mode_edit {
     display: none;
 }
+
+/* ===== 权限修改对话框（复选框矩阵） ===== */
+.fm-perm-path {
+    margin: 0 0 10px;
+    overflow-wrap: anywhere;
+    color: var(--fm-muted);
+    font-size: 12px;
+}
+
+.fm-alert-inline {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-soft);
+    color: var(--fm-danger);
+    font-size: 12px;
+}
+
+.fm-perm-table {
+    width: 100%;
+    max-width: 340px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+}
+
+.fm-perm-table th {
+    padding: 0 0 6px;
+    color: var(--fm-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.fm-perm-table th:first-child {
+    width: 72px;
+    text-align: left;
+}
+
+.fm-perm-label {
+    color: var(--fm-text);
+    font-size: 12px;
+    padding: 4px 8px 4px 0;
+    white-space: nowrap;
+}
+
+.fm-perm-cell {
+    padding: 4px 0;
+    text-align: center;
+}
+
+.fm-perm-check {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--fm-accent);
+    cursor: pointer;
+}
+
+.fm-perm-check:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+.fm-perm-specials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 10px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--fm-border);
+}
+
+.fm-perm-special {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fm-text);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.fm-perm-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-soft);
+    font-size: 12px;
+}
+
+.fm-perm-preview-label {
+    color: var(--fm-muted);
+}
+
+.fm-perm-preview-value {
+    color: var(--fm-text);
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
+    font-size: 13px;
+}
+
 .perm-header,
 .perm-checks {
     display: grid;

@@ -955,6 +955,24 @@ msgstr "内容已截断"
 msgid "Nothing here yet."
 msgstr "此处为空"
 
+msgid "Read-only"
+msgstr "只读"
+
+msgid "Showing first %s of %s"
+msgstr "仅显示前 %s（共 %s）"
+
+msgid "Package installation is not available in this view yet."
+msgstr "此视图暂不支持安装软件包。"
+
+msgid "Read permission"
+msgstr "读"
+
+msgid "Write permission"
+msgstr "写"
+
+msgid "Execute permission"
+msgstr "执行"
+
 msgid "Compressed"
 msgstr "已压缩"
 

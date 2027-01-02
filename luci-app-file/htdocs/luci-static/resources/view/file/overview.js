@@ -812,6 +812,11 @@ return view.extend({
 
 	/* ---------------- 打开文件 ---------------- */
 
+	/*
+	 * 文本查看/编辑。
+	 * - 虚拟文件（/proc /sys /dev）只读：后端用 timeout 子进程读取，界面不提供保存。
+	 * - 内容被截断（超过 2MB）时也不提供保存，避免把前 2MB 写回去毁掉原文件。
+	 */
 	open_text: function (item) {
 		var self = this;
 
@@ -828,39 +833,58 @@ return view.extend({
 				return;
 			}
 
+			var readonly = !!data.truncated || !!data.virtual || !!item.virtual;
+
 			var area = E('textarea', {
 				'id': 'fm_text_editor',
 				'class': 'cbi-input-textarea',
-				'style': 'width:100%;height:60vh;font-family:Consolas,monospace'
+				'style': 'width:100%;height:60vh;font-family:Consolas,monospace',
+				'readonly': readonly ? 'readonly' : null
 			});
 			area.value = data.content;
 
+			var tip = item.path;
+			if (data.truncated)
+				tip += '  (' + _('Content truncated') + ')';
+			if (readonly && !data.truncated)
+				tip += '  (' + _('Read-only') + ')';
+
+			var buttons = [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')) ];
+
+			if (!readonly) {
+				buttons.push(' ');
+				buttons.push(E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						callSaveText(item.path, area.value).then(function (r) {
+							if (r && r.code === 0) {
+								ui.hideModal();
+								ui.addNotification(null, E('p', {}, _('Saved')), 'info');
+							}
+							else {
+								ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
+							}
+						});
+					}
+				}, _('Save')));
+			}
+
 			ui.showModal(item.name, [
-				E('p', {}, item.path + (data.truncated ? '  (' + _('Content truncated') + ')' : '')),
+				E('p', {}, tip),
 				area,
-				E('div', { 'class': 'right' }, [
-					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
-					' ',
-					E('button', {
-						'class': 'cbi-button cbi-button-apply',
-						'click': function () {
-							callSaveText(item.path, area.value).then(function (r) {
-								if (r && r.code === 0) {
-									ui.hideModal();
-									ui.addNotification(null, E('p', {}, _('Saved')), 'info');
-								}
-								else {
-									ui.addNotification(null, E('p', {}, (r && r.message) || _('Failed')), 'danger');
-								}
-							});
-						}
-					}, _('Save'))
-				])
+				E('div', { 'class': 'right' }, buttons)
 			]);
 		});
 	},
 
+	/*
+	 * 二进制预览：只读文件头（后端上限 4KB，毫秒级返回）。
+	 * 之前一次读 128KB 再转十六进制，实测 64KB 要 10 秒、112KB 超 30 秒，
+	 * 大的二进制（/bin/busybox 421KB）根本打不开；现在固定只预览前 4KB。
+	 */
 	open_binary: function (item) {
+		var self = this;
+
 		callReadBinary(item.path, 0).then(function (res) {
 			if (!res || res.code !== 0) {
 				ui.addNotification(null, E('p', {}, (res && res.message) || _('Failed')), 'danger');
@@ -886,18 +910,36 @@ return view.extend({
 				);
 			}
 
+			var more = data.size > data.bytes
+				? E('p', { 'class': 'fm-binary-tip' }, _('Showing first %s of %s').format(format_size(data.bytes), format_size(data.size)))
+				: null;
+
 			ui.showModal(item.name, [
 				E('p', {}, item.path + '  (' + format_size(data.size) + ')'),
+				more,
 				E('pre', {
 					'style': 'max-height:60vh;overflow:auto;font-family:Consolas,monospace;font-size:12px',
 					'class': 'fm-binary'
-				}, lines.join('\n')),
-				E('div', { 'class': 'right' },
-					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')))
+				}, lines.join('\n') || _('Nothing here yet.')),
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
+					' ',
+					E('button', {
+						'class': 'cbi-button cbi-button-action',
+						'click': function () { self.do_download(item); }
+					}, _('Download'))
+				])
 			]);
 		});
 	},
 
+	/*
+	 * 打开分派：不同类型走不同路径，不再让所有非文本文件都去调会超时的 read_binary。
+	 *   目录 → 进入；设备/FIFO/socket → 提示设备节点；断链 → 提示已失效；
+	 *   虚拟文件（/proc /sys /dev）→ 只读文本查看（后端带 timeout 保护）；
+	 *   文本类 → 文本编辑器；图片/PDF/视频 → 提示暂不支持预览（可下载）；
+	 *   软件包 → 提示不提供安装；其余（二进制/无扩展名可执行文件）→ 十六进制预览前 4KB。
+	 */
 	open_item: function (item) {
 		var self = this;
 
@@ -917,6 +959,18 @@ return view.extend({
 			return;
 		}
 
+		if (item.is_link && item.link_broken) {
+			ui.addNotification(null, E('p', {},
+				_('Broken link') + ' — ' + item.path), 'info');
+			return;
+		}
+
+		/* 虚拟文件系统里的文件（/proc /sys /dev）：只读文本查看 */
+		if (item.virtual) {
+			self.open_text(item);
+			return;
+		}
+
 		if (item.preview === 'text') {
 			self.open_text(item);
 			return;
@@ -927,20 +981,43 @@ return view.extend({
 			return;
 		}
 
+		if (item.preview === 'package') {
+			ui.showModal(item.name, [
+				E('p', {}, item.path + '  (' + format_size(item.size) + ')'),
+				E('p', {}, _('Package installation is not available in this view yet.')),
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
+					' ',
+					E('button', {
+						'class': 'cbi-button cbi-button-action',
+						'click': function () { self.do_download(item); }
+					}, _('Download'))
+				])
+			]);
+			return;
+		}
+
 		self.open_binary(item);
 	},
 
+	/*
+	 * 图片/PDF/视频：浏览器要自己发 Range 请求拿流，走 RPC 拿不到流式响应，
+	 * 目前不提供内嵌预览，给提示 + 下载入口。
+	 */
 	open_preview: function (item) {
-		/*
-		 * 图片/PDF/视频直接指向 ubus 之外的原文件：这些类型浏览器要自己发 Range 请求，
-		 * 走 RPC 拿不到流式响应。用 /cgi-bin/luci/ 下的文件直出由 uhttpd 处理更合适，
-		 * 这里暂时用「提示 + 下载」兜底，避免把大文件塞进 RPC 应答。
-		 */
+		var self = this;
+
 		ui.showModal(item.name, [
-			E('p', {}, item.path),
+			E('p', {}, item.path + '  (' + format_size(item.size) + ')'),
 			E('p', {}, _('Binary preview is not available in this view yet.')),
-			E('div', { 'class': 'right' },
-				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')))
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-action',
+					'click': function () { self.do_download(item); }
+				}, _('Download'))
+			])
 		]);
 	},
 
@@ -1165,27 +1242,136 @@ return view.extend({
 		input.select();
 	},
 
+	/*
+	 * 权限修改：用复选框矩阵代替直接输入数字，一眼能看出 rwx 对应什么权限。
+	 *   - 三行：所有者 / 组 / 其他；三列：读 / 写 / 执行
+	 *   - 另加特殊位：SUID / SGID / Sticky（4 位八进制的第一位）
+	 *   - 底部实时显示等价的 ls -l 风格权限与 4 位八进制
+	 * 符号链接：Linux 上 chmod 会作用到目标，后端已拒绝，这里直接禁用并说明。
+	 */
 	prompt_chmod: function (item) {
 		var self = this;
-		var input = E('input', {
-			'class': 'cbi-input-text',
-			'type': 'text',
-			'style': 'width:100%',
-			'value': String(item.mode || '644')
-		});
+		var raw = String(item.mode || '0644').trim();
+		if (!/^[0-7]{3,4}$/.test(raw))
+			raw = '0644';
+		if (raw.length === 3)
+			raw = '0' + raw;
 
-		ui.showModal(_('Permissions'), [
-			E('p', {}, item.path + '  (' + format_mode(item) + ')'),
-			input,
+		var special = parseInt(raw.charAt(0), 8) || 0;
+		var owner = parseInt(raw.charAt(1), 8) || 0;
+		var group = parseInt(raw.charAt(2), 8) || 0;
+		var other = parseInt(raw.charAt(3), 8) || 0;
+
+		var bits = [
+			[ 'owner', 'r', 4, owner ], [ 'owner', 'w', 2, owner ], [ 'owner', 'x', 1, owner ],
+			[ 'group', 'r', 4, group ], [ 'group', 'w', 2, group ], [ 'group', 'x', 1, group ],
+			[ 'other', 'r', 4, other ], [ 'other', 'w', 2, other ], [ 'other', 'x', 1, other ],
+			[ 'special', 'setuid', 4, special ], [ 'special', 'setgid', 2, special ], [ 'special', 'sticky', 1, special ]
+		];
+
+		var is_link = !!item.is_link;
+		var inputs = {};
+
+		function build_mode() {
+			var o = 0, g = 0, t = 0, s = 0;
+			bits.forEach(function (b) {
+				var checked = inputs[b[0] + '-' + b[1]].checked;
+				if (!checked)
+					return;
+				if (b[0] === 'owner') o |= b[2];
+				else if (b[0] === 'group') g |= b[2];
+				else if (b[0] === 'other') t |= b[2];
+				else s |= b[2];
+			});
+			return '' + s + o + g + t;
+		}
+
+		function preview_mode() {
+			var mode = build_mode();
+			var node = document.getElementById('fm_perm_preview');
+			if (node)
+				node.textContent = format_mode({ mode: mode, type: item.type, special: item.special });
+		}
+
+		function row(label, prefix, cells) {
+			return E('tr', {}, [
+				E('td', { 'class': 'fm-perm-label' }, label)
+			].concat(cells.map(function (cell) {
+				return E('td', { 'class': 'fm-perm-cell' }, cell);
+			})));
+		}
+
+		function checkbox(key, checked, disabled) {
+			var box = E('input', {
+				'type': 'checkbox',
+				'class': 'fm-perm-check',
+				'data-bit': key,
+				'disabled': disabled ? 'disabled' : null
+			});
+			box.checked = !!checked;
+			box.addEventListener('change', preview_mode);
+			inputs[key] = box;
+			return box;
+		}
+
+		var matrix = E('table', { 'class': 'fm-perm-table' }, [
+			E('thead', {}, E('tr', {}, [
+				E('th', {}, ''),
+				E('th', {}, _('Read permission')),
+				E('th', {}, _('Write permission')),
+				E('th', {}, _('Execute permission'))
+			])),
+			E('tbody', {}, [
+				row(_('File owner'), 'owner', [
+					checkbox('owner-r', owner & 4, is_link),
+					checkbox('owner-w', owner & 2, is_link),
+					checkbox('owner-x', owner & 1, is_link)
+				]),
+				row(_('Group'), 'group', [
+					checkbox('group-r', group & 4, is_link),
+					checkbox('group-w', group & 2, is_link),
+					checkbox('group-x', group & 1, is_link)
+				]),
+				row(_('Others'), 'other', [
+					checkbox('other-r', other & 4, is_link),
+					checkbox('other-w', other & 2, is_link),
+					checkbox('other-x', other & 1, is_link)
+				])
+			])
+		]);
+
+		var specials = E('div', { 'class': 'fm-perm-specials' }, [
+			E('label', { 'class': 'fm-perm-special' }, [ checkbox('special-setuid', special & 4, is_link), E('span', {}, 'SUID') ]),
+			E('label', { 'class': 'fm-perm-special' }, [ checkbox('special-setgid', special & 2, is_link), E('span', {}, 'SGID') ]),
+			E('label', { 'class': 'fm-perm-special' }, [ checkbox('special-sticky', special & 1, is_link), E('span', {}, 'Sticky') ])
+		]);
+
+		var preview = E('div', { 'class': 'fm-perm-preview' }, [
+			E('span', { 'class': 'fm-perm-preview-label' }, _('Octal')),
+			E('code', { 'id': 'fm_perm_preview', 'class': 'fm-perm-preview-value' }, format_mode(item))
+		]);
+
+		var body = [];
+		body.push(E('p', { 'class': 'fm-perm-path' }, item.path));
+		if (is_link)
+			body.push(E('p', { 'class': 'fm-alert-inline' }, _('Cannot change permissions of a symbolic link')));
+		body.push(matrix);
+		body.push(specials);
+		body.push(preview);
+
+		ui.showModal(_('Permissions'), body.concat([
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				' ',
 				E('button', {
 					'class': 'cbi-button cbi-button-apply',
+					'disabled': is_link ? 'disabled' : null,
 					'click': function () {
-						callChmod(item.path, input.value.trim()).then(function (r) {
+						var mode = build_mode();
+						callChmod(item.path, mode).then(function (r) {
 							if (r && r.code === 0) {
 								ui.hideModal();
+								ui.addNotification(null, E('p', {}, _('Permissions updated')), 'info');
 								self.refresh(self.__state.path);
 							}
 							else {
@@ -1195,10 +1381,9 @@ return view.extend({
 					}
 				}, _('Save'))
 			])
-		]);
+		]));
 
-		input.focus();
-		input.select();
+		preview_mode();
 	},
 
 	/*
@@ -1389,7 +1574,7 @@ return view.extend({
 			[ _('Name'), item.name ],
 			[ _('Path'), item.path ],
 			[ _('Size'), item.type === 'directory' ? '-' : format_size(item.size) ],
-			[ _('Permissions'), format_mode(item) + ' (' + (item.mode || '-') + ')' ],
+			[ _('Permissions'), format_mode(item) ],
 			[ _('File owner'), item.owner || '-' ],
 			[ _('Group'), item.group || '-' ],
 			[ _('Modified'), format_time(item.mtime) ],

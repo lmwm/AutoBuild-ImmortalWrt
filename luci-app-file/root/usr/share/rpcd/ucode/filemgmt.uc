@@ -26,7 +26,12 @@ const PREFERENCES = {
 };
 
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
-const MAX_BINARY_CHUNK = 128 * 1024;
+/*
+ * 十六进制预览上限：read_binary 逐字节 sprintf + 字符串拼接是 O(n²)，
+ * 128KB 实测 30 秒超时（64KB 10 秒、112KB 30 秒）。预览只需要看文件头，
+ * 4KB 毫秒级返回；完整内容走 read_chunk 下载。
+ */
+const MAX_BINARY_CHUNK = 4 * 1024;
 
 /* ============================ 基础工具 ============================ */
 
@@ -779,10 +784,6 @@ const methods = {
 			if (!path)
 				return fail('Invalid path');
 
-			/* 读取跟随链接落到真实文件，按最终落点判断只读（/tmp/link-to-proc 也会被拒） */
-			if (is_virtual_path(path))
-				return fail('Only virtual filesystems are read-only');
-
 			let st = null;
 			try {
 				st = stat(path);
@@ -793,6 +794,43 @@ const methods = {
 
 			if (st == null || st.type != 'file')
 				return fail('Not a regular file');
+
+			/*
+			 * 虚拟文件系统（/proc /sys /dev）里的文件是内核实时生成的，可以只读查看，
+			 * 但绝不能写入——写入保护由 save_text 等写操作各自判断。
+			 * 这里用 `timeout 2 head -c N` 子进程读，防止 /proc/kmsg 之类会阻塞的文件
+			 * 把 rpcd 卡死（实测直接 open 读 /proc/kmsg 会让整个 filemgmt 对象超时）。
+			 * 注意：popen 走 shell，路径用 shell_quote 转义。
+			 */
+			if (is_virtual_path(path)) {
+				let limit = st.size ?? 0;
+				if (limit > MAX_TEXT_BYTES)
+					limit = MAX_TEXT_BYTES;
+				if (limit <= 0)
+					limit = 4096;
+
+				let raw = '';
+				let fp = popen('timeout 2 head -c ' + limit + ' ' + shell_quote(path) + ' 2>/dev/null');
+				if (fp == null)
+					return fail('Read file failed');
+				let line;
+				let guard = 0;
+				while ((line = fp.read('line')) != null && guard < 20000) {
+					raw += line;
+					guard++;
+				}
+				fp.close();
+
+				return ok({
+					path,
+					content: raw,
+					size: st.size ?? 0,
+					truncated: false,
+					binary: index(raw, '\x00') >= 0,
+					mtime: st.mtime ?? 0,
+					virtual: true
+				});
+			}
 
 			let content = '';
 			let truncated = false;
@@ -902,6 +940,14 @@ const methods = {
 
 			if (!path)
 				return fail('Invalid path');
+
+			/*
+			 * 虚拟文件系统不能按字节读：/proc/kmsg、/proc/sysrq-trigger 这类文件
+			 * 一 open 就会阻塞内核调用，整个 rpcd 会卡死（实测 ubus 请求全部超时）。
+			 * 文本查看走 read_text（带 timeout 子进程保护）。
+			 */
+			if (is_virtual_path(path))
+				return fail('Only virtual filesystems are read-only');
 
 			let offset = int(req.args?.offset ?? 0);
 			if (offset < 0)
@@ -1173,6 +1219,10 @@ const methods = {
 			let path = normalize_path(req.args?.path);
 			if (!path)
 				return fail('Invalid path');
+
+			/* 虚拟文件不能按块读（/proc/kmsg 等会阻塞整个 rpcd），只允许 read_text 带超时查看 */
+			if (is_virtual_path(path))
+				return fail('Only virtual filesystems are read-only');
 
 			let st = null;
 			try { st = stat(path); } catch (e) { return fail('File not found'); }
