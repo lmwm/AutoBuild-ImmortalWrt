@@ -1,4 +1,4 @@
-# luci-app-file（AutoBuild-ImmortalWrt 精简中文版）
+# luci-app-file（FileManage，AutoBuild-ImmortalWrt 精简中文版）
 
 基于 [destan19/luci-app-harbor-file](https://github.com/destan19/luci-app-harbor-file)（提交 `385151f`）维护的**完整 LuCI 应用源码**。本目录可直接作为标准 `luci-app` 放进 OpenWrt/ImmortalWrt 源码树的 `package/` 下编译。
 
@@ -28,7 +28,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 
 ### 保留的全部界面行为
 
-- 菜单与页头显示「文件管理」，路由 `admin/system/file` 不变
+- 菜单与页头显示「FileManage」，路由 `admin/system/file` 不变
 - 桌面端单击选中、双击打开；触屏单击打开；支持 `..` 上级项
 - 路径行显示真实路径（只读可复制），右侧有上传按钮
 - 详情视图列为 名称 | 大小 | 权限 | 所有者/组 | 修改时间；权限固定三位字母占位 `r-x[555]`（缺位用 `-`）
@@ -69,7 +69,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 - **去掉目录大标题**：「..」项改用文件夹图标
 - **地址栏显示真实路径**：只读输入框，点击即全选
 - **工具栏精简**：删除返回/前进/上一级三个按钮，上级改为列表顶部 `..` 项
-- **显示名「文件管理」**：菜单、页头、`LUCI_TITLE` 均改名；路由、包名、控制器模块名不变
+- **显示名「FileManage」**（2027-01-02 r40）：菜单、页头、`LUCI_TITLE` 均为 FileManage；路由、包名（`luci-app-file`）、ubus 对象不变
 - **单击选中 / 双击打开**：桌面端单击只选中、双击才打开（修掉双击触发三次 `open_item` 的缺陷）
 - **Argon 主题**：配色全部引用 Argon 3.x token，明暗由主题切换
 - **中文界面**：`po/zh_Hans/file.po` 已补齐；`root/usr/lib/lua/luci/i18n/file_bundled.zh-cn.lmo` 随主包安装
@@ -116,7 +116,7 @@ cd $SDK && make package/file/compile
 bash tests/verify.sh
 ```
 
-脚本检查目录结构、包依赖、ucode 编译、21 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、属性/权限/打开回归、自动换行回归、着色与 JSON 回归/高亮单测（68 项）、apk 安装回归、图标纯色、po 与 lmo 一致，共 303 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
+脚本检查目录结构、包依赖、ucode 编译、21 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、属性/权限/打开回归、自动换行回归、着色与 JSON 回归/高亮单测（68 项）、apk 安装回归、改名/移动端图标闪烁/审查回归、图标纯色、po 与 lmo 一致，共 314 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
 
 ## 许可证
 
