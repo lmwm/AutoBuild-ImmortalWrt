@@ -20,7 +20,7 @@ if (start < 0 || end < 0 || start >= end) {
 	process.exit(1);
 }
 const body = src.slice(start, end);
-const api = new Function(body + '\nreturn { highlight_text, format_json_text, hl_escape, HL_EXT_KIND };')();
+const api = new Function(body + '\nreturn { highlight_text, format_json_text, hl_escape, HL_EXT_KIND, HL_EXT_LANG, HL_LANGS };')();
 
 let pass = 0, fail = 0;
 function eq(name, actual, expected) {
@@ -41,17 +41,17 @@ function notHas(name, html, cls) {
 
 /* ---------------- 行注释 ---------------- */
 eq('sh: # 行注释被着色', api.highlight_text('echo hi # comment\necho x', 'sh'), 'echo hi <span class="fm-hl-comment"># comment</span>\necho x');
-eq('lua: -- 行注释被着色', api.highlight_text('local a = 1 -- note', 'lua'), 'local a = <span class="fm-hl-number">1</span> <span class="fm-hl-comment">-- note</span>');
-eq('js: // 行注释被着色', api.highlight_text('let a = 1; // note', 'js'), 'let a = <span class="fm-hl-number">1</span>; <span class="fm-hl-comment">// note</span>');
-eq('ini: ; 行注释被着色', api.highlight_text('key=value ; comment', 'conf'), 'key=value <span class="fm-hl-comment">; comment</span>');
+eq('lua: -- 行注释被着色', api.highlight_text('local a = 1 -- note', 'lua'), '<span class="fm-hl-keyword">local</span> a = <span class="fm-hl-number">1</span> <span class="fm-hl-comment">-- note</span>');
+eq('js: // 行注释被着色', api.highlight_text('let a = 1; // note', 'js'), '<span class="fm-hl-keyword">let</span> a = <span class="fm-hl-number">1</span>; <span class="fm-hl-comment">// note</span>');
+eq('ini: ; 行注释被着色', api.highlight_text('key=value ; comment', 'conf'), '<span class="fm-hl-key">key</span>=value <span class="fm-hl-comment">; comment</span>');
 
 /* ---------------- 块注释 ---------------- */
 eq('css: /* */ 块注释被着色', api.highlight_text('/* multi\nline */ body {}', 'css'), '<span class="fm-hl-comment">/* multi\nline */</span> body {}');
-eq('html: <!-- --> 注释被着色', api.highlight_text('<p>hi</p><!-- c -->', 'html'), '&lt;p&gt;hi&lt;/p&gt;<span class="fm-hl-comment">&lt;!-- c --&gt;</span>');
+eq('html: <!-- --> 注释被着色', api.highlight_text('<p>hi</p><!-- c -->', 'html'), '<span class="fm-hl-tag">&lt;p&gt;</span>hi<span class="fm-hl-tag">&lt;/p&gt;</span><span class="fm-hl-comment">&lt;!-- c --&gt;</span>');
 eq('块注释未闭合时着色到行尾', api.highlight_text('a /* no end', 'js'), 'a <span class="fm-hl-comment">/* no end</span>');
 
 /* ---------------- 字符串内不误判注释 ---------------- */
-eq('字符串里的 // 不是注释', api.highlight_text('var u = "http://x.com"; var b = 2;', 'js'), 'var u = <span class="fm-hl-string">&quot;http://x.com&quot;</span>; var b = <span class="fm-hl-number">2</span>;');
+eq('字符串里的 // 不是注释', api.highlight_text('var u = "http://x.com"; var b = 2;', 'js'), '<span class="fm-hl-keyword">var</span> u = <span class="fm-hl-string">&quot;http://x.com&quot;</span>; <span class="fm-hl-keyword">var</span> b = <span class="fm-hl-number">2</span>;');
 eq('字符串里的 # 不是注释', api.highlight_text('x = "a # b" # real', 'sh'), 'x = <span class="fm-hl-string">&quot;a # b&quot;</span> <span class="fm-hl-comment"># real</span>');
 eq('转义引号不截断字符串', api.highlight_text('s = "a \\" b" // c', 'js'), 's = <span class="fm-hl-string">&quot;a \\&quot; b&quot;</span> <span class="fm-hl-comment">// c</span>');
 
@@ -61,7 +61,7 @@ eq('JSONC 带注释仍识别', api.highlight_text('{\n  // c\n  "a": 1\n}', 'jso
 eq('JSON 数组字符串不是键', api.highlight_text('["a", "b"]', 'json'), '[<span class="fm-hl-string">&quot;a&quot;</span>, <span class="fm-hl-string">&quot;b&quot;</span>]');
 
 /* ---------------- 数字词边界 ---------------- */
-eq('变量名中的数字不单独着色', api.highlight_text('var x1 = 2;', 'js'), 'var x1 = <span class="fm-hl-number">2</span>;');
+eq('变量名中的数字不单独着色', api.highlight_text('var x1 = 2;', 'js'), '<span class="fm-hl-keyword">var</span> x1 = <span class="fm-hl-number">2</span>;');
 eq('十六进制数字被着色', api.highlight_text('chmod 0x1ff file', 'sh'), 'chmod <span class="fm-hl-number">0x1ff</span> file');
 eq('小数被整体着色', api.highlight_text('pi = 3.14;', 'js'), 'pi = <span class="fm-hl-number">3.14</span>;');
 
@@ -100,6 +100,73 @@ eq('sh 归 hash', api.HL_EXT_KIND['sh'], 'hash');
 eq('lua 归 dash', api.HL_EXT_KIND['lua'], 'dash');
 eq('js 归 slash', api.HL_EXT_KIND['js'], 'slash');
 eq('html 归 html', api.HL_EXT_KIND['html'], 'html');
+
+/* ==================== r39：多格式增强 ==================== */
+
+/* ---- shell：关键字 / 变量 / 布尔 ---- */
+eq('shell: 关键字着色', api.highlight_text('if [ -f x ]; then echo ok; fi', 'sh'), '<span class="fm-hl-keyword">if</span> [ -f x ]; <span class="fm-hl-keyword">then</span> echo ok; <span class="fm-hl-keyword">fi</span>');
+eq('shell: $变量着色（引号外）', api.highlight_text('echo $HOME ${PATH} $1', 'sh'), 'echo <span class="fm-hl-var">$HOME</span> <span class="fm-hl-var">${PATH}</span> <span class="fm-hl-var">$1</span>');
+eq('shell: 注释优先于关键字', api.highlight_text('echo ok # if then fi', 'sh'), 'echo ok <span class="fm-hl-comment"># if then fi</span>');
+eq('shell: 非关键字的普通词不着色', api.highlight_text('echo hello world', 'sh'), 'echo hello world');
+
+/* ---- conf / ini：行首键着色 ---- */
+eq('conf: 行首键着色', api.highlight_text('option enabled 1\nlist key value', 'conf'), '<span class="fm-hl-keyword">option</span> <span class="fm-hl-key">enabled</span> <span class="fm-hl-number">1</span>\n<span class="fm-hl-keyword">list</span> <span class="fm-hl-key">key</span> value');
+eq('conf: 布尔值着色', api.highlight_text('option enabled true', 'conf'), '<span class="fm-hl-keyword">option</span> <span class="fm-hl-key">enabled</span> <span class="fm-hl-bool">true</span>');
+
+/* ---- js / ts：关键字与布尔 ---- */
+eq('js: 关键字与布尔', api.highlight_text('const a = true; return null;', 'js'), '<span class="fm-hl-keyword">const</span> a = <span class="fm-hl-bool">true</span>; <span class="fm-hl-keyword">return</span> <span class="fm-hl-bool">null</span>;');
+eq('ts: 箭头函数关键字', api.highlight_text('async function f() { await x; }', 'ts'), '<span class="fm-hl-keyword">async</span> <span class="fm-hl-keyword">function</span> f() { <span class="fm-hl-keyword">await</span> x; }');
+
+/* ---- python：关键字与 True/False/None ---- */
+eq('python: 关键字与布尔', api.highlight_text('def f():\n    return True', 'py'), '<span class="fm-hl-keyword">def</span> f():\n    <span class="fm-hl-keyword">return</span> <span class="fm-hl-bool">True</span>');
+
+/* ---- sql：大小写不敏感关键字 ---- */
+eq('sql: 大小写不敏感关键字', api.highlight_text('SELECT * FROM t WHERE a = 1', 'sql'), '<span class="fm-hl-keyword">SELECT</span> * <span class="fm-hl-keyword">FROM</span> t <span class="fm-hl-keyword">WHERE</span> a = <span class="fm-hl-number">1</span>');
+eq('sql: -- 注释', api.highlight_text('select 1; -- q', 'sql'), '<span class="fm-hl-keyword">select</span> <span class="fm-hl-number">1</span>; <span class="fm-hl-comment">-- q</span>');
+
+/* ---- c / java 系：关键字 ---- */
+eq('c: 关键字', api.highlight_text('static int main(void) { return 0; }', 'c'), '<span class="fm-hl-keyword">static</span> <span class="fm-hl-keyword">int</span> main(<span class="fm-hl-keyword">void</span>) { <span class="fm-hl-keyword">return</span> <span class="fm-hl-number">0</span>; }');
+
+/* ---- css：行首键 ---- */
+eq('css: 属性键着色', api.highlight_text('body { color: red; }', 'css'), 'body { <span class="fm-hl-key">color</span>: red; }');
+eq('css: 注释与键并存', api.highlight_text('/* c */\n.a {\n  margin: 0;\n}', 'css'), '<span class="fm-hl-comment">/* c */</span>\n.a {\n  <span class="fm-hl-key">margin</span>: <span class="fm-hl-number">0</span>;\n}');
+
+/* ---- yaml：键与布尔 ---- */
+eq('yaml: 键与布尔', api.highlight_text('name: foo\nenabled: true # on', 'yaml'), '<span class="fm-hl-key">name</span>: foo\n<span class="fm-hl-key">enabled</span>: <span class="fm-hl-bool">true</span> <span class="fm-hl-comment"># on</span>');
+
+/* ---- html / xml：标签与属性 ---- */
+eq('html: 简单标签整体着色', api.highlight_text('<p>hi</p>', 'html'), '<span class="fm-hl-tag">&lt;p&gt;</span>hi<span class="fm-hl-tag">&lt;/p&gt;</span>');
+eq('html: 带属性标签（属性名 attr、值 string）', api.highlight_text('<div class="x" id=\'y\'>a</div>', 'html'), '<span class="fm-hl-tag">&lt;div</span> <span class="fm-hl-attr">class</span>=<span class="fm-hl-string">&quot;x&quot;</span> <span class="fm-hl-attr">id</span>=<span class="fm-hl-string">\'y\'</span>&gt;a<span class="fm-hl-tag">&lt;/div&gt;</span>');
+eq('xml: 自闭合标签', api.highlight_text('<br/>', 'xml'), '<span class="fm-hl-tag">&lt;br/&gt;</span>');
+
+/* ---- JSON：布尔与 null ---- */
+eq('json: true/false/null 着色为 bool', api.highlight_text('{"a": true, "b": null}', 'json'), '{<span class="fm-hl-key">&quot;a&quot;</span>: <span class="fm-hl-bool">true</span>, <span class="fm-hl-key">&quot;b&quot;</span>: <span class="fm-hl-bool">null</span>}');
+
+/* ---- 未识别扩展名 auto：仍只识别注释/字符串/数字 ---- */
+eq('auto: 不误伤普通文本关键字', api.highlight_text('select from where 1', 'unknown'), 'select from where <span class="fm-hl-number">1</span>');
+eq('auto: <!-- --> 注释整体识别', api.highlight_text('a <!-- c --> b', 'unknown'), 'a <span class="fm-hl-comment">&lt;!-- c --&gt;</span> b');
+
+/* ---- 多格式原文保真 ---- */
+const more_samples = [
+	'if [ -f /etc/banner ]; then echo "$HOME"; fi # c',
+	'option enabled \'1\'',
+	'SELECT a, b FROM t WHERE x = \'y\'; -- c',
+	'{"k": [true, false, null, 1.5]}',
+	'<a href="x?a=1&b=2" title=\'t\'>y</a>',
+	'def f(x):\n    return x + 1  # c'
+];
+for (const s of more_samples) {
+	const html = api.highlight_text(s, 'auto');
+	eq('原文保真2：' + s.slice(0, 24).replace(/\n/g, '\\n'), strip(html), s);
+}
+
+/* ---- 语言映射 ---- */
+eq('sh 归 shell', api.HL_EXT_LANG['sh'], 'shell');
+eq('py 归 python', api.HL_EXT_LANG['py'], 'python');
+eq('yaml 归 yaml', api.HL_EXT_LANG['yml'], 'yaml');
+eq('css 归 css', api.HL_EXT_LANG['css'], 'css');
+eq('svg 归 xml', api.HL_EXT_LANG['svg'], 'xml');
+eq('txt 归 plain', api.HL_EXT_LANG['txt'], 'plain');
 
 console.log('高亮单元测试：PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);

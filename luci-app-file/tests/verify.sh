@@ -51,10 +51,10 @@ if command -v ucode >/dev/null 2>&1; then
 else
   echo "SKIP ucode -c（本机没有 ucode）"
 fi
-for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info; do
+for m in list preferences navigation read_text save_text read_binary create_directory create_file rename delete batch_delete chmod read_chunk write_chunk copy_move archive extract terminal_info space_info package_install_start package_install_status; do
   chk "导出方法 $m" "grep -qE \"^[[:space:]]$m: \\\{\" '$APP/root/usr/share/rpcd/ucode/filemgmt.uc'"
 done
-chk "导出 19 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 19 ]"
+chk "导出 21 个方法" "[ \"\$(grep -cE '^[[:space:]][a-z_]+: \\{' '$APP/root/usr/share/rpcd/ucode/filemgmt.uc')\" -eq 21 ]"
 # ---- 2027-01-01 代码审计修复的回归断言 ----
 UC="$APP/root/usr/share/rpcd/ucode/filemgmt.uc"
 chk "normalize_path 字面消解 . 与 ..（防 /tmp/../proc 绕过只读）" "grep -q \"seg == '\\.\\.'\" '$UC' && grep -q 'pop(segs)' '$UC' && ! grep -q 'replace(path, /\\\\\\\\/g' '$UC'"
@@ -158,7 +158,7 @@ chk "权限修改实时预览 ls 风格权限串"        "grep -q \"'id': 'fm_pe
 chk "符号链接权限对话框禁用保存并说明"      "grep -q 'var is_link = !!item.is_link;' '$OV' && grep -q 'Cannot change permissions of a symbolic link' '$OV'"
 chk "权限矩阵有对应 CSS（表格/复选框/预览）" "grep -q '\\.fm-perm-table' '$CSS' && grep -q '\\.fm-perm-check' '$CSS' && grep -q '\\.fm-perm-preview' '$CSS'"
 chk "打开分派：虚拟文件走只读 open_text"    "grep -q 'if (item.virtual) {' '$OV' && grep -q 'self.open_text(item);' '$OV'"
-chk "打开分派：新增软件包提示与断链提示"    "grep -q \"item.preview === 'package'\" '$OV' && grep -q 'Package installation is not available in this view yet.' '$OV' && grep -q 'item.is_link && item.link_broken' '$OV'"
+chk "打开分派：apk 走安装确认、ipk 走不支持提示、断链提示" "grep -q \"item.preview === 'package'\" '$OV' && grep -q 'self.open_package_install(item);' '$OV' && grep -q 'Only APK packages can be installed here.' '$OV' && grep -q 'item.is_link && item.link_broken' '$OV'"
 chk "打开分派：二进制预览含下载按钮与截断提示" "grep -q 'Showing first %s of %s' '$OV' && grep -q \"_('Download')\" '$OV' && grep -q 'self.do_download(item)' '$OV'"
 chk "文本查看：虚拟/截断只读，不提供保存"    "grep -q 'var readonly = !!data.truncated || !!data.virtual || !!item.virtual;' '$OV' && grep -q 'if (!readonly) {' '$OV'"
 chk "后端二进制预览上限 4KB（避免 128KB 慢请求）" "grep -q 'const MAX_BINARY_CHUNK = 4 \\* 1024;' '$UC'"
@@ -185,6 +185,24 @@ chk "着色样式：注释/字符串/键/数字"          "grep -q '\\.fm-hl-com
 chk "编辑器字体行高 tab-size 一致"          "awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'tab-size: 4' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'white-space: pre-wrap' && awk '/\\.fm-code-highlight,/,/\\}/' '$CSS' | grep -q 'line-height: 1.55'"
 chk "高亮层不显示滚动条（overflow hidden）"  "awk '/\\.fm-code-highlight \\{/,/\\}/' '$CSS' | grep -q 'overflow: hidden' && awk '/\\.fm-code-input \\{/,/\\}/' '$CSS' | grep -q 'overflow: auto'"
 chk "JSON formatted 有中文译文"            "grep -q 'msgid \"JSON formatted\"' '$PO' && grep -q 'msgstr \"已格式化\"' '$PO'"
+
+# ---- 2027-01-02 r39：高亮多格式增强 + apk 手动安装 ----
+chk "高亮语言定义表 HL_LANGS / HL_EXT_LANG 存在" "grep -q 'var HL_LANGS = {' '$OV' && grep -q 'var HL_EXT_LANG = {' '$OV' && grep -q 'function hl_lang_of' '$OV'"
+chk "支持 shell 关键字与变量着色"           "grep -q 'shell: {' '$OV' && grep -q 'vars: true' '$OV' && grep -q \"push('var', vm\\[0\\])\" '$OV'"
+chk "支持 conf/yaml/css 键与 UCI option/list" "grep -q 'kv: true' '$OV' && grep -q 'hl_css_key_prefix' '$OV' && grep -q 'option|list' '$OV'"
+chk "支持 HTML/XML 标签与属性着色"          "grep -q 'tags: true' '$OV' && grep -q \"push('tag', tm\\[0\\])\" '$OV' && grep -q \"push(is_attr ? 'attr' : 'string'\" '$OV'"
+chk "支持关键字/布尔着色（js/python/sql/c/lua）" "grep -q \"push('keyword', word)\" '$OV' && grep -q \"push('bool', word)\" '$OV' && grep -q 'ci: true' '$OV'"
+chk "新增 token 样式 keyword/bool/tag/attr/var" "grep -q '\\.fm-hl-keyword' '$CSS' && grep -q '\\.fm-hl-bool' '$CSS' && grep -q '\\.fm-hl-tag' '$CSS' && grep -q '\\.fm-hl-attr' '$CSS' && grep -q '\\.fm-hl-var' '$CSS'"
+chk "后端新增 package_install_start（校验 .apk 常规文件 + 后台 apk add）" "grep -q 'package_install_start: {' '$UC' && grep -q 'apk\$/i' '$UC' && grep -q 'add --allow-untrusted' '$UC'"
+chk "后端新增 package_install_status（task_id 校验 + 日志/退出码）" "grep -q 'package_install_status: {' '$UC' && grep -q 'Package install task not found' '$UC' && grep -q 'function pkg_finalize_state' '$UC'"
+chk "后端安装任务状态/日志/退出码落盘 /tmp"    "grep -q \"const PKG_STATE_FILE = '/tmp/fm_pkg_state.json'\" '$UC' && grep -q \"const PKG_LOG_FILE = '/tmp/fm_pkg_install.log'\" '$UC' && grep -q \"const PKG_EXIT_FILE = '/tmp/fm_pkg_exit'\" '$UC'"
+chk "后端拒绝虚拟路径与符号链接安装"        "awk '/package_install_start: \\{/,/^\\t\\},/' '$UC' | grep -q 'is_virtual_path(path)' && awk '/package_install_start: \\{/,/^\\t\\},/' '$UC' | grep -q \"lst.type != 'file'\""
+chk "后端并发保护（已有任务运行中拒绝）"    "grep -q \"Another package installation is already running\" '$UC' && grep -q \"cur.state == 'running'\" '$UC'"
+chk "前端声明 package_install_start/status RPC" "grep -q \"method: 'package_install_start'\" '$OV' && grep -q \"method: 'package_install_status'\" '$OV' && grep -q 'callPackageInstallStart' '$OV' && grep -q 'callPackageInstallStatus' '$OV'"
+chk "前端 apk 确认弹窗 + 进度/日志轮询对话框" "grep -q 'open_package_install: function' '$OV' && grep -q 'show_package_install_progress: function' '$OV' && grep -q 'fm-pkg-log' '$OV' && grep -q 'timer = setTimeout(poll, 1000)' '$OV'"
+chk "右键菜单对 .apk 提供安装软件包入口"    "grep -q \"_('Install package')\" '$OV' && grep -q 'groups\\[0\\].push' '$OV'"
+chk "安装对话框样式存在"                   "grep -q '\\.fm-pkg-status' '$CSS' && grep -q '\\.fm-pkg-log' '$CSS' && grep -q '\\.fm-pkg-table' '$CSS'"
+chk "apk 安装相关中文译文齐全"             "grep -q 'msgid \"Only APK packages can be installed here.\"' '$PO' && grep -q 'msgid \"Install package\"' '$PO' && grep -q 'msgid \"Installing package\"' '$PO'"
 
 # ---- 排序引擎单元测试（Node 直接执行 overview.js 的排序段，不依赖浏览器）----
 if command -v node >/dev/null 2>&1; then

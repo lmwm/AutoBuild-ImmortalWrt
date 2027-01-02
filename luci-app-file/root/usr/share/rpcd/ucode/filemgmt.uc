@@ -701,6 +701,105 @@ function copy_tree(src, dst) {
 	return true;
 }
 
+/* ============================ 软件包安装任务 ============================ */
+
+const PKG_STATE_FILE = '/tmp/fm_pkg_state.json';
+const PKG_LOG_FILE = '/tmp/fm_pkg_install.log';
+const PKG_EXIT_FILE = '/tmp/fm_pkg_exit';
+const PKG_EXIT_TMP = '/tmp/fm_pkg_exit.tmp';
+const PKG_LOG_LIMIT = 131072;
+
+/* 包名：取文件名去掉 .apk 后缀；真实包名以 apk 安装时解析为准 */
+function pkg_name_from_path(path) {
+	let base = base_name(path);
+	return replace(base, /\.apk$/i, '');
+}
+
+function pkg_read_state() {
+	let raw = null;
+	try { raw = readfile(PKG_STATE_FILE); } catch (e) { raw = null; }
+	if (raw == null || raw == '')
+		return null;
+	try {
+		let st = json(raw);
+		return type(st) == 'object' ? st : null;
+	}
+	catch (e) { return null; }
+}
+
+function pkg_write_state(state) {
+	let tmp = PKG_STATE_FILE + '.tmp';
+	let wr = null;
+	try { wr = writefile(tmp, sprintf('%J', state)); } catch (e) { wr = null; }
+	if (wr == null)
+		return false;
+	let rn = null;
+	try { rn = rename(tmp, PKG_STATE_FILE); } catch (e) { rn = null; }
+	return rn != null;
+}
+
+/* 后台任务结束时读取退出码并把状态落盘（失败/成功/异常结束） */
+function pkg_finalize_state(state) {
+	if (state == null || state.done)
+		return;
+	let raw = null;
+	try { raw = readfile(PKG_EXIT_FILE); } catch (e) { raw = null; }
+	if (raw == null || trim(raw) == '') {
+		/*
+		 * 退出码文件还没出现：如果任务已超过 15 分钟仍未结束，按异常结束处理，
+		 * 避免状态永远卡在 running（apk 进程被 OOM 杀掉等极端情况）。
+		 */
+		let started = int(state.started_at ?? 0);
+		if (started > 0 && time() - started > 900) {
+			state.state = 'failed';
+			state.done = true;
+			state.success = false;
+			state.message = 'Install task ended unexpectedly';
+			state.exit_code = -1;
+			state.finished_at = time();
+			pkg_write_state(state);
+		}
+		return;
+	}
+	let code = int(trim(raw));
+	let okk = (code == 0);
+	state.exit_code = code;
+	state.done = true;
+	state.success = okk;
+	state.state = okk ? 'success' : 'failed';
+	state.message = okk ? 'Package installed successfully' : 'Package installation failed';
+	state.finished_at = time();
+	pkg_write_state(state);
+}
+
+/* 读取日志尾部（最多 PKG_LOG_LIMIT 字节） */
+function pkg_read_log() {
+	let raw = null;
+	try { raw = readfile(PKG_LOG_FILE); } catch (e) { raw = null; }
+	if (raw == null)
+		return '';
+	if (length(raw) > PKG_LOG_LIMIT)
+		raw = substr(raw, length(raw) - PKG_LOG_LIMIT);
+	return raw;
+}
+
+/* 返回给前端的任务快照 */
+function pkg_response(state) {
+	return {
+		task_id: state.task_id,
+		state: state.state,
+		done: state.done == true,
+		success: state.success == true,
+		message: state.message ?? '',
+		exit_code: state.exit_code,
+		path: state.path ?? '',
+		package_name: state.package_name ?? '',
+		started_at: state.started_at,
+		finished_at: state.finished_at,
+		log: pkg_read_log()
+	};
+}
+
 /* ============================ 方法实现 ============================ */
 
 const methods = {
@@ -1514,6 +1613,113 @@ const methods = {
 			let parts = split(trim(out), /\s+/);
 			let avail_kb = length(parts) >= 4 ? int(parts[3]) : 0;
 			return ok({ path, available_kb: avail_kb, available_bytes: avail_kb * 1024 });
+		}
+	},
+
+	/*
+	 * 安装本地 apk 软件包（手动安装）：后台执行 `apk add --allow-untrusted <path>`，
+	 * 状态写 /tmp/fm_pkg_state.json，日志写 /tmp/fm_pkg_install.log，退出码写 /tmp/fm_pkg_exit。
+	 * 只接受常规文件（非符号链接/目录/虚拟路径）且扩展名为 .apk；同一时间只允许一个任务。
+	 * 任务进度由 package_install_status 轮询读取。
+	 */
+	package_install_start: {
+		args: { path: '' },
+		call: function(req) {
+			let path = normalize_path(req.args?.path);
+			if (!path)
+				return fail('Invalid path');
+
+			if (is_virtual_path(path) || is_virtual_entry(path))
+				return fail('Only virtual filesystems are read-only');
+
+			if (!match(path, /\.apk$/i))
+				return fail('Invalid package file');
+
+			let lst = null;
+			try { lst = lstat(path); } catch (e) { lst = null; }
+			if (lst == null || lst.type != 'file')
+				return fail('Invalid package file');
+
+			let apkbin = null;
+			try {
+				if (stat('/usr/bin/apk') != null)
+					apkbin = '/usr/bin/apk';
+				else if (stat('/sbin/apk') != null)
+					apkbin = '/sbin/apk';
+				else if (stat('/bin/apk') != null)
+					apkbin = '/bin/apk';
+			}
+			catch (e) { apkbin = null; }
+			if (apkbin == null)
+				return fail('Installer command not found');
+
+			let cur = pkg_read_state();
+			if (cur != null) {
+				pkg_finalize_state(cur);
+				if (cur.state == 'running' && !cur.done)
+					return fail('Another package installation is already running');
+			}
+
+			try { unlink(PKG_EXIT_FILE); } catch (e) {}
+			try { unlink(PKG_EXIT_TMP); } catch (e) {}
+			let wr = null;
+			try { wr = writefile(PKG_LOG_FILE, ''); } catch (e) { wr = null; }
+
+			let started = time();
+			let state = {
+				task_id: sprintf('%d', started),
+				state: 'running',
+				done: false,
+				success: false,
+				message: 'Installing package',
+				exit_code: null,
+				path: path,
+				package_name: pkg_name_from_path(path),
+				started_at: started,
+				finished_at: null
+			};
+			if (!pkg_write_state(state))
+				return fail('Package installation failed');
+
+			/*
+			 * 后台执行：用子 shell 包住命令，重定向全部输入输出，末尾把退出码原子写入
+			 * 退出码文件（先写临时文件再 mv），避免 status 读到半截内容。
+			 */
+			let cmd = '( ' + shell_quote(apkbin) + ' add --allow-untrusted ' + shell_quote(path) +
+				' > ' + shell_quote(PKG_LOG_FILE) + ' 2>&1; echo $? > ' + shell_quote(PKG_EXIT_TMP) +
+				'; mv ' + shell_quote(PKG_EXIT_TMP) + ' ' + shell_quote(PKG_EXIT_FILE) +
+				' ) </dev/null >/dev/null 2>&1 &';
+			let rc = -1;
+			try { rc = system(cmd); } catch (e) { rc = -1; }
+			if (rc != 0) {
+				state.state = 'failed';
+				state.done = true;
+				state.success = false;
+				state.message = 'Package installation failed';
+				state.exit_code = rc;
+				state.finished_at = time();
+				pkg_write_state(state);
+				return fail('Package installation failed');
+			}
+
+			return ok(pkg_response(state));
+		}
+	},
+
+	/* 查询软件包安装任务状态（含日志与退出码）；任务完成时把最终状态落盘 */
+	package_install_status: {
+		args: { task_id: '' },
+		call: function(req) {
+			let task_id = `${req.args?.task_id ?? ''}`;
+			if (task_id == '')
+				return fail('Invalid task id');
+
+			let state = pkg_read_state();
+			if (state == null || `${state.task_id}` != task_id)
+				return fail('Package install task not found');
+
+			pkg_finalize_state(state);
+			return ok(pkg_response(state));
 		}
 	}
 };

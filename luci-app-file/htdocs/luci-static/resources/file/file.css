@@ -1638,6 +1638,49 @@
     color: #e5c07b;
 }
 
+/* 关键字 / 布尔常量 / 标签 / 属性 / 变量：沿用 Argon 主题 token，明暗自动跟随 */
+.fm-hl-keyword {
+    color: #7c3aed;
+}
+
+[data-argon-mode="dark"] .fm-hl-keyword {
+    color: #c792ea;
+}
+
+.fm-hl-bool {
+    color: #c2410c;
+    font-weight: 600;
+}
+
+[data-argon-mode="dark"] .fm-hl-bool {
+    color: #f78c6c;
+    font-weight: 600;
+}
+
+.fm-hl-tag {
+    color: #b42318;
+}
+
+[data-argon-mode="dark"] .fm-hl-tag {
+    color: #f07178;
+}
+
+.fm-hl-attr {
+    color: #b45309;
+}
+
+[data-argon-mode="dark"] .fm-hl-attr {
+    color: #ffcb6b;
+}
+
+.fm-hl-var {
+    color: #0e7490;
+}
+
+[data-argon-mode="dark"] .fm-hl-var {
+    color: #89ddff;
+}
+
 .fm-text-actions {
     display: flex;
     align-items: center;
@@ -1645,6 +1688,81 @@
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 10px;
+}
+
+/* ===== 软件包安装对话框 ===== */
+.fm-pkg-confirm-copy {
+    margin: 0 0 10px;
+    color: var(--fm-text);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.fm-pkg-table {
+    width: 100%;
+    margin: 0 0 6px;
+    font-size: 12px;
+}
+
+.fm-pkg-table td {
+    padding: 5px 8px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.fm-pkg-label {
+    width: 84px;
+    color: var(--fm-muted);
+    white-space: nowrap;
+}
+
+.fm-pkg-status {
+    margin: 8px 0 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-soft);
+    color: var(--fm-text);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.fm-pkg-status.is-success {
+    border-color: var(--fm-success);
+    color: var(--fm-success);
+}
+
+.fm-pkg-status.is-error {
+    border-color: var(--fm-danger);
+    color: var(--fm-danger);
+}
+
+.fm-pkg-status.is-running {
+    color: var(--fm-accent-text);
+}
+
+.fm-pkg-detail {
+    margin: 0 0 6px;
+    color: var(--fm-muted);
+    font-size: 12px;
+    min-height: 1em;
+}
+
+.fm-pkg-log {
+    box-sizing: border-box;
+    max-height: 40vh;
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    overflow: auto;
+    border: 1px solid var(--fm-border);
+    border-radius: 6px;
+    background: var(--fm-inset);
+    color: var(--fm-text);
+    font-family: Consolas, "SFMono-Regular", "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .fm-text-wrap-toggle {

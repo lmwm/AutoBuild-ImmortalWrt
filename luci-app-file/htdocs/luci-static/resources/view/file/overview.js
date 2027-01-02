@@ -135,6 +135,20 @@ var callSpaceInfo = rpc.declare({
 	expect: { '': {} }
 });
 
+var callPackageInstallStart = rpc.declare({
+	object: 'filemgmt',
+	method: 'package_install_start',
+	params: [ 'path' ],
+	expect: { '': {} }
+});
+
+var callPackageInstallStatus = rpc.declare({
+	object: 'filemgmt',
+	method: 'package_install_status',
+	params: [ 'task_id' ],
+	expect: { '': {} }
+});
+
 /* ---------------- 图标 ---------------- */
 
 /* L.resource() 会把尾部斜杠规范化掉，所以这里存目录名、拼接时再补 / */
@@ -287,6 +301,101 @@ var HL_EXT_KIND = {
 };
 var HL_SEMI_EXTS = { ini: 1, conf: 1, cfg: 1, properties: 1 };
 
+/* 扩展名 → 语言（用于关键字/标签/键名等着色；不在表里的走 auto） */
+var HL_EXT_LANG = {
+	sh: 'shell', bash: 'shell', ash: 'shell', zsh: 'shell', ksh: 'shell', rc: 'shell',
+	conf: 'conf', cfg: 'conf', ini: 'conf', env: 'conf', service: 'conf', socket: 'conf', unit: 'conf', properties: 'conf', toml: 'conf', desktop: 'conf',
+	lua: 'lua',
+	js: 'js', mjs: 'js', cjs: 'js', jsx: 'js', ts: 'js', tsx: 'js',
+	py: 'python', python: 'python', rb: 'python', pl: 'python',
+	sql: 'sql',
+	c: 'c', h: 'c', cc: 'c', cpp: 'c', cxx: 'c', hpp: 'c', java: 'c', go: 'c', rs: 'c', cs: 'c', swift: 'c', kt: 'c', scala: 'c', php: 'c',
+	css: 'css', scss: 'css', less: 'css',
+	yaml: 'yaml', yml: 'yaml',
+	json: 'json', jsonc: 'json', json5: 'json',
+	html: 'html', htm: 'html',
+	xml: 'xml', svg: 'xml', xhtml: 'xml', plist: 'xml',
+	txt: 'plain', log: 'plain', csv: 'plain', md: 'plain', markdown: 'plain', rst: 'plain'
+};
+
+/*
+ * 各语言定义：
+ *   line  ：行注释前缀；block：块注释 [开始, 结束] 对；
+ *   kw    ：关键字；bool：布尔/空值常量（在 kw 里时着色为 bool）；
+ *   ci    ：关键字大小写不敏感（SQL）；kv：键=值 / 键: 值 的键着色（conf/yaml/css）；
+ *   vars  ：$VAR / ${VAR} 变量着色（shell）；tags：HTML/XML 标签扫描。
+ */
+var HL_LANGS = {
+	shell: {
+		line: [ '#' ],
+		kw: { if: 1, then: 1, else: 1, elif: 1, fi: 1, for: 1, while: 1, until: 1, do: 1, done: 1, case: 1, esac: 1, in: 1, function: 1, return: 1, local: 1, export: 1, readonly: 1, unset: 1, exit: 1, break: 1, continue: 1, source: 1 },
+		bool: { true: 1, false: 1 },
+		vars: true
+	},
+	conf: {
+		line: [ '#', ';' ],
+		kv: true,
+		kw: { true: 1, false: 1, yes: 1, no: 1, on: 1, off: 1, enable: 1, disable: 1 },
+		bool: { true: 1, false: 1, yes: 1, no: 1, on: 1, off: 1, enable: 1, disable: 1 }
+	},
+	lua: {
+		line: [ '--' ],
+		block: [ [ '--[[', ']]' ] ],
+		kw: { and: 1, break: 1, do: 1, else: 1, elseif: 1, end: 1, for: 1, function: 1, goto: 1, if: 1, in: 1, local: 1, not: 1, or: 1, repeat: 1, return: 1, then: 1, until: 1, while: 1 },
+		bool: { true: 1, false: 1, nil: 1 }
+	},
+	js: {
+		line: [ '//' ],
+		block: [ [ '/*', '*/' ] ],
+		kw: { var: 1, let: 1, const: 1, function: 1, return: 1, if: 1, else: 1, for: 1, while: 1, do: 1, switch: 1, case: 1, default: 1, break: 1, continue: 1, new: 1, this: 1, typeof: 1, instanceof: 1, class: 1, extends: 1, import: 1, export: 1, async: 1, await: 1, try: 1, catch: 1, finally: 1, throw: 1, delete: 1, void: 1, in: 1, of: 1 },
+		bool: { true: 1, false: 1, null: 1, undefined: 1 }
+	},
+	python: {
+		line: [ '#' ],
+		kw: { def: 1, class: 1, if: 1, elif: 1, else: 1, for: 1, while: 1, in: 1, return: 1, import: 1, from: 1, as: 1, with: 1, try: 1, except: 1, finally: 1, raise: 1, lambda: 1, and: 1, or: 1, not: 1, is: 1, pass: 1, break: 1, continue: 1, global: 1, nonlocal: 1, yield: 1, async: 1, await: 1, del: 1, assert: 1 },
+		bool: { True: 1, False: 1, None: 1 }
+	},
+	sql: {
+		line: [ '--' ],
+		block: [ [ '/*', '*/' ] ],
+		kw: { select: 1, from: 1, where: 1, insert: 1, into: 1, values: 1, update: 1, set: 1, delete: 1, create: 1, table: 1, drop: 1, alter: 1, index: 1, join: 1, left: 1, right: 1, inner: 1, outer: 1, on: 1, and: 1, or: 1, not: 1, is: 1, in: 1, like: 1, order: 1, by: 1, group: 1, having: 1, limit: 1, offset: 1, as: 1, distinct: 1, union: 1, all: 1, exists: 1, between: 1, case: 1, when: 1, then: 1, else: 1, end: 1 },
+		bool: { null: 1 },
+		ci: true
+	},
+	c: {
+		line: [ '//' ],
+		block: [ [ '/*', '*/' ] ],
+		kw: { int: 1, char: 1, long: 1, short: 1, unsigned: 1, signed: 1, float: 1, double: 1, void: 1, struct: 1, union: 1, enum: 1, typedef: 1, static: 1, const: 1, extern: 1, volatile: 1, register: 1, auto: 1, if: 1, else: 1, for: 1, while: 1, do: 1, switch: 1, case: 1, default: 1, break: 1, continue: 1, return: 1, sizeof: 1, goto: 1 },
+		bool: { NULL: 1, true: 1, false: 1 }
+	},
+	css: {
+		block: [ [ '/*', '*/' ] ],
+		kv: true
+	},
+	yaml: {
+		line: [ '#' ],
+		kv: true,
+		kw: { true: 1, false: 1, yes: 1, no: 1, on: 1, off: 1, null: 1 },
+		bool: { true: 1, false: 1, yes: 1, no: 1, on: 1, off: 1, null: 1 }
+	},
+	json: {
+		line: [ '//' ],
+		block: [ [ '/*', '*/' ] ],
+		bool: { true: 1, false: 1, null: 1 }
+	},
+	html: { tags: true },
+	xml: { tags: true },
+	plain: {},
+	auto: {
+		line: [ '//', '#', '--' ],
+		block: [ [ '/*', '*/' ], [ '{#', '#}' ], [ '<!--', '-->' ] ]
+	}
+};
+
+function hl_lang_of(ext) {
+	return HL_LANGS[HL_EXT_LANG[String(ext || '').toLowerCase()] || 'auto'] || HL_LANGS.auto;
+}
+
 function hl_escape(s) {
 	return String(s == null ? '' : s)
 		.replace(/&/g, '&amp;')
@@ -295,17 +404,47 @@ function hl_escape(s) {
 		.replace(/"/g, '&quot;');
 }
 
+/* 当前行到 i 之前是否只有空白（用于 conf/yaml/css 的行首键识别） */
+function hl_line_prefix_blank(src, at) {
+	var k = at - 1;
+	while (k >= 0) {
+		var ch = src.charAt(k);
+		if (ch === '\n')
+			return true;
+		if (ch !== ' ' && ch !== '\t' && ch !== '\r')
+			return false;
+		k--;
+	}
+	return true;
+}
+
+/* CSS 属性键可以出现在行首，也可以紧跟在 { 或 ; 之后（允许空白） */
+function hl_css_key_prefix(src, at) {
+	var k = at - 1;
+	while (k >= 0) {
+		var ch = src.charAt(k);
+		if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+			k--;
+			continue;
+		}
+		return ch === '{' || ch === ';' || ch === '}';
+	}
+	return true;
+}
+
 /*
- * 扫描文本生成 HTML。kind 由扩展名决定注释风格；未识别的扩展名给 'auto'，
- * 尝试识别最常见的 // 与 # 注释。
+ * 扫描文本生成 HTML。按扩展名取语言定义（HL_LANGS），支持：
+ *   注释（行/块）、字符串（含转义）、数字、JSON 键名、
+ *   关键字与布尔常量、conf/yaml/css 行首键、shell $变量、HTML/XML 标签与属性。
+ * 任何文本都先经 hl_escape 转义再加 span；未识别的扩展名走 auto，只识别注释/字符串/数字。
  */
 function highlight_text(text, ext) {
 	var src = String(text == null ? '' : text);
-	var kind = HL_EXT_KIND[String(ext || '').toLowerCase()] || 'auto';
-	var semis = !!HL_SEMI_EXTS[String(ext || '').toLowerCase()];
+	var lang = hl_lang_of(ext);
 	var out = '';
 	var i = 0;
 	var n = src.length;
+	var is_json = lang === HL_LANGS.json;
 
 	function push(cls, raw) {
 		if (cls)
@@ -314,81 +453,199 @@ function highlight_text(text, ext) {
 			out += hl_escape(raw);
 	}
 
+	function starts_with(s, at) {
+		return src.substr(at, s.length) === s;
+	}
+
+	function skip_string(q) {
+		/* 返回字符串结束后的位置（不含引号） */
+		var j = q + 1;
+		while (j < n) {
+			var ch = src.charAt(j);
+			if (ch === '\\') {
+				j += 2;
+				continue;
+			}
+			if (ch === src.charAt(q)) {
+				j++;
+				break;
+			}
+			if (ch === '\n' && src.charAt(q) !== '`')
+				break;
+			j++;
+		}
+		return j;
+	}
+
+	function match_comment() {
+		/* 返回 [结束位置, 是否块注释] 或 null */
+		if (lang.tags && starts_with('<!--', i)) {
+			var e = src.indexOf('-->', i + 4);
+			return [ e < 0 ? n : e + 3 ];
+		}
+		if (lang.block) {
+			for (var bi = 0; bi < lang.block.length; bi++) {
+				var pair = lang.block[bi];
+				if (starts_with(pair[0], i)) {
+					if (pair[0] === '<!--') {
+						var e2 = src.indexOf('-->', i + 4);
+						return [ e2 < 0 ? n : e2 + 3 ];
+					}
+					var e3 = src.indexOf(pair[1], i + pair[0].length);
+					return [ e3 < 0 ? n : e3 + pair[1].length ];
+				}
+			}
+		}
+		if (lang.line) {
+			for (var li = 0; li < lang.line.length; li++) {
+				if (starts_with(lang.line[li], i)) {
+					var nl = src.indexOf('\n', i);
+					return [ nl < 0 ? n : nl ];
+				}
+			}
+		}
+		return null;
+	}
+
 	while (i < n) {
 		var c = src.charAt(i);
-		var two = src.substr(i, 2);
-
-		/* ---- 块注释 ---- */
-		if (kind === 'html' && src.substr(i, 4) === '<!--') {
-			var endh = src.indexOf('-->', i + 4);
-			var e2 = endh < 0 ? n : endh + 3;
-			push('comment', src.slice(i, e2));
-			i = e2;
-			continue;
-		}
-		if (src.substr(i, 2) === '{#' && (kind === 'auto' || kind === 'html' || kind === 'hash')) {
-			var endb = src.indexOf('#}', i + 2);
-			var e3 = endb < 0 ? n : endb + 2;
-			push('comment', src.slice(i, e3));
-			i = e3;
-			continue;
-		}
-		if (src.substr(i, 2) === '/*' && (kind === 'slash' || kind === 'auto' || kind === 'html')) {
-			var endc = src.indexOf('*/', i + 2);
-			var e4 = endc < 0 ? n : endc + 2;
-			push('comment', src.slice(i, e4));
-			i = e4;
+		var cm = match_comment();
+		if (cm) {
+			push('comment', src.slice(i, cm[0]));
+			i = cm[0];
 			continue;
 		}
 
-		/* ---- 行注释 ---- */
-		var is_line = false;
-		if (src.substr(i, 2) === '//' && (kind === 'slash' || kind === 'auto'))
-			is_line = true;
-		else if (c === '#' && (kind === 'hash' || kind === 'auto' || kind === 'html'))
-			is_line = true;
-		else if (src.substr(i, 2) === '--' && (kind === 'dash' || kind === 'auto'))
-			is_line = true;
-		else if (c === ';' && semis && kind === 'hash')
-			is_line = true;
-
-		if (is_line) {
-			var nl = src.indexOf('\n', i);
-			var e5 = nl < 0 ? n : nl;
-			push('comment', src.slice(i, e5));
-			i = e5;
-			continue;
+		/* ---- HTML / XML 标签与属性 ---- */
+		if (lang.tags && c === '<') {
+			var tm = /^<\/?[!?]?[A-Za-z][\w:.-]*/.exec(src.slice(i, i + 100));
+			if (tm) {
+				/* 无属性的简单标签（<p> </p> <br/>）整体着色 */
+				var simple_end = /^[ \t]*\/?>/.exec(src.slice(i + tm[0].length, i + tm[0].length + 6));
+				if (simple_end) {
+					push('tag', src.slice(i, i + tm[0].length) + simple_end[0]);
+					i += tm[0].length + simple_end[0].length;
+					continue;
+				}
+				/* 找标签结束 >（引号内的不算） */
+				var j = i + tm[0].length;
+				var q = -1;
+				while (j < n) {
+					var ch2 = src.charAt(j);
+					if (q >= 0) {
+						if (ch2 === '\\')
+							j += 2;
+						else if (ch2 === q) { q = -1; j++; }
+						else j++;
+						continue;
+					}
+					if (ch2 === '"' || ch2 === "'") { q = ch2; j++; continue; }
+					if (ch2 === '>') break;
+					j++;
+				}
+				var tag_end = j < n ? j + 1 : n;
+				push('tag', tm[0]);
+				var k = i + tm[0].length;
+				while (k < tag_end) {
+					var ck = src.charAt(k);
+					if (ck === '>') { push(null, '>'); k++; break; }
+					if (ck === ' ' || ck === '\t' || ck === '\n' || ck === '\r') {
+						var ws0 = k;
+						while (k < tag_end && /[ \t\n\r]/.test(src.charAt(k))) k++;
+						push(null, src.slice(ws0, k));
+						continue;
+					}
+					if (ck === '/' || ck === '=') { push(null, ck); k++; continue; }
+					if (ck === '"' || ck === "'") {
+						var q0 = k;
+						k++;
+						while (k < tag_end && src.charAt(k) !== ck) {
+							if (src.charAt(k) === '\\') k++;
+							k++;
+						}
+						if (k < tag_end) k++;
+						push('string', src.slice(q0, k));
+						continue;
+					}
+					var am = /^[^\s=/>]+/.exec(src.slice(k, tag_end));
+					if (!am) { push(null, ck); k++; continue; }
+					var after = k + am[0].length;
+					var is_attr = /^\s*=/.test(src.slice(after, Math.min(after + 8, tag_end)));
+					push(is_attr ? 'attr' : 'string', am[0]);
+					k = after;
+				}
+				i = tag_end;
+				continue;
+			}
 		}
 
 		/* ---- 字符串（内部不解析注释） ---- */
 		if (c === '"' || c === "'" || c === '`') {
-			var quote = c;
-			var j = i + 1;
-			while (j < n) {
-				var ch = src.charAt(j);
-				if (ch === '\\') {
-					j += 2;
-					continue;
-				}
-				if (ch === quote) {
-					j++;
-					break;
-				}
-				if (ch === '\n' && quote !== '`')
-					break;
-				j++;
-			}
-			var raw = src.slice(i, j);
-			/* JSON / 对象键：后面紧跟冒号（允许空白） */
-			var rest = src.slice(j, j + 40);
-			var is_key = /^\s*:/.test(rest) && (kind === 'slash' || kind === 'auto' || kind === 'dash' || kind === 'hash');
+			var j2 = skip_string(i);
+			var raw = src.slice(i, j2);
+			var rest = src.slice(j2, j2 + 20);
+			var is_key = /^\s*:/.test(rest) && (is_json || lang.kv || lang.kw === HL_LANGS.lua.kw);
 			push(is_key ? 'key' : 'string', raw);
-			i = j;
+			i = j2;
 			continue;
 		}
 
+		/* ---- conf/yaml/css 键：key = value / key: value / UCI option name value ---- */
+		if (lang.kv && (hl_line_prefix_blank(src, i) || (lang === HL_LANGS.css && hl_css_key_prefix(src, i)))) {
+			var km = /^((?:-\s+)?)([A-Za-z_][A-Za-z0-9_.\-]*)(\s*[:=])/.exec(src.slice(i, i + 160));
+			if (km) {
+				if (km[1])
+					push(null, km[1]);
+				push('key', km[2]);
+				i += km[1].length + km[2].length;
+				continue;
+			}
+			/* OpenWrt UCI 配置：option key value / list key value（无 = :） */
+			var um = /^(option|list)([ \t]+)([A-Za-z_][A-Za-z0-9_.\-]*)/.exec(src.slice(i, i + 160));
+			if (um) {
+				push('keyword', um[1]);
+				push(null, um[2]);
+				push('key', um[3]);
+				i += um[1].length + um[2].length + um[3].length;
+				continue;
+			}
+		}
+
+		/* ---- shell 变量 $VAR / ${...} / $1 ---- */
+		if (lang.vars && c === '$') {
+			var vm = /^\$\{[^}\n]*\}|^\$[A-Za-z_][A-Za-z0-9_]*|^\$[0-9@#?*!-]/.exec(src.slice(i, i + 200));
+			if (vm) {
+				push('var', vm[0]);
+				i += vm[0].length;
+				continue;
+			}
+		}
+
+		/* ---- 关键字 / 布尔常量（完整词） ---- */
+		if (lang.kw || lang.bool) {
+			var wm = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i, i + 100));
+			if (wm) {
+				var word = wm[0];
+				var lw = lang.ci ? word.toLowerCase() : word;
+				if (lang.bool && lang.bool[lw]) {
+					push('bool', word);
+					i += word.length;
+					continue;
+				}
+				if (lang.kw && lang.kw[lw]) {
+					push('keyword', word);
+					i += word.length;
+					continue;
+				}
+				/* 不是关键字：整词按普通文本输出，避免词内片段被误判 */
+				push(null, word);
+				i += word.length;
+				continue;
+			}
+		}
+
 		/* ---- 数字（带词边界） ---- */
-		if (/[0-9]/.test(c)) {
+		if (c >= '0' && c <= '9') {
 			var prev = i > 0 ? src.charAt(i - 1) : '';
 			if (!/[A-Za-z0-9_$.\-]/.test(prev)) {
 				var m = /^(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)/.exec(src.slice(i));
@@ -401,17 +658,36 @@ function highlight_text(text, ext) {
 		}
 
 		/* ---- 普通字符：连续收集直到可能开始特殊结构，减少 span 数量 ---- */
+		if (lang.kv && (c === '{' || c === ';' || c === '}')) {
+			push(null, c);
+			i++;
+			continue;
+		}
 		var start = i;
 		i++;
 		while (i < n) {
 			var cc = src.charAt(i);
-			if (cc === '"' || cc === "'" || cc === '`' || cc === '#' || (cc >= '0' && cc <= '9'))
+			if (cc === '"' || cc === "'" || cc === '`' || cc === '#' || cc === '$' || (cc >= '0' && cc <= '9'))
 				break;
-			if (cc === ';' && semis && kind === 'hash')
+			if (cc === '\n')
 				break;
-			if (src.substr(i, 2) === '/*' || src.substr(i, 2) === '//' || src.substr(i, 2) === '--')
+			if (lang.tags && cc === '<')
 				break;
-			if (kind === 'html' && src.substr(i, 4) === '<!--')
+			if (lang.kv && (cc === '{' || cc === ';' || cc === '}'))
+				break;
+			if (lang.kv && /[A-Za-z_]/.test(cc))
+				break;
+			if (cc === '<' && lang.block)
+				break;
+			if (cc === '{' && lang.block)
+				break;
+			if (cc === ';' && lang.line && lang.line.indexOf(';') >= 0)
+				break;
+			if ((lang.kw || lang.bool) && /[A-Za-z_]/.test(cc))
+				break;
+			if (cc === '/' || cc === '-')
+				break;
+			if (lang.block && cc === '{')
 				break;
 			i++;
 		}
@@ -1283,22 +1559,175 @@ return view.extend({
 		}
 
 		if (item.preview === 'package') {
-			ui.showModal(item.name, [
-				E('p', {}, item.path + '  (' + format_size(item.size) + ')'),
-				E('p', {}, _('Package installation is not available in this view yet.')),
-				E('div', { 'class': 'right' }, [
-					E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
-					' ',
-					E('button', {
-						'class': 'cbi-button cbi-button-action',
-						'click': function () { self.do_download(item); }
-					}, _('Download'))
-				])
-			]);
+			if (/\.apk$/i.test(item.name))
+				self.open_package_install(item);
+			else
+				self.open_package_unsupported(item);
 			return;
 		}
 
 		self.open_binary(item);
+	},
+
+	/* 非 apk 软件包（如 ipk）：此视图不提供安装，给提示 + 下载 */
+	open_package_unsupported: function (item) {
+		var self = this;
+
+		ui.showModal(item.name, [
+			E('p', {}, item.path + '  (' + format_size(item.size) + ')'),
+			E('p', {}, _('Only APK packages can be installed here.')),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-action',
+					'click': function () { self.do_download(item); }
+				}, _('Download'))
+			])
+		]);
+	},
+
+	/*
+	 * apk 手动安装：确认对话框 → package_install_start 后台执行 apk add --allow-untrusted
+	 * → 进度/日志对话框轮询 package_install_status（1 秒一次）→ 完成后通知并刷新列表。
+	 * 安装过程中禁用关闭按钮，避免任务状态丢失；任务本身在后端后台运行，关页不中断。
+	 */
+	open_package_install: function (item) {
+		var self = this;
+
+		ui.showModal(_('Install package'), [
+			E('p', { 'class': 'fm-pkg-confirm-copy' }, _('Install this package now?')),
+			E('table', { 'class': 'table fm-pkg-table' }, [
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Name')), E('td', {}, item.name) ]),
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Path')), E('td', {}, item.path) ]),
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Size')), E('td', {}, format_size(item.size)) ]),
+				E('tr', {}, [ E('td', { 'class': 'fm-pkg-label' }, _('Installer')), E('td', {}, 'apk add --allow-untrusted') ])
+			]),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
+				' ',
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function () {
+						ui.hideModal();
+						self.start_package_install(item);
+					}
+				}, _('Install'))
+			])
+		]);
+	},
+
+	start_package_install: function (item) {
+		var self = this;
+
+		callPackageInstallStart(item.path).then(function (res) {
+			if (!res || res.code !== 0) {
+				ui.addNotification(null, E('p', {}, (res && res.message) || _('Package installation failed')), 'danger');
+				return;
+			}
+			self.show_package_install_progress(item, res.data);
+		}).catch(function (e) {
+			ui.addNotification(null, E('p', {}, (e && e.message) || _('Package installation failed')), 'danger');
+		});
+	},
+
+	show_package_install_progress: function (item, initial) {
+		var self = this;
+		var task_id = initial && initial.task_id;
+		if (!task_id) {
+			ui.addNotification(null, E('p', {}, _('Package installation failed')), 'danger');
+			return;
+		}
+
+		var status_node = E('div', { 'class': 'fm-pkg-status' }, initial.message || _('Installing package'));
+		var log_node = E('pre', { 'class': 'fm-pkg-log' }, initial.log || _('No log yet'));
+		var detail_node = E('div', { 'class': 'fm-pkg-detail' }, '');
+
+		function render(task) {
+			var done = !!task.done;
+			var success = !!task.success;
+			status_node.textContent = done
+				? (success ? _('Package installed successfully') : _('Package installation failed'))
+				: _('Installing package');
+			status_node.className = 'fm-pkg-status ' + (done ? (success ? 'is-success' : 'is-error') : 'is-running');
+			log_node.textContent = task.log || _('No log yet');
+			detail_node.textContent = (task.exit_code === undefined || task.exit_code === null ? '' : _('Exit code') + ': ' + task.exit_code + '  ');
+		}
+		render(initial || {});
+
+		ui.showModal(_('Installing package'), [
+			E('p', {}, item.path),
+			status_node,
+			detail_node,
+			log_node,
+			E('div', { 'class': 'right' }, [
+				E('button', {
+					'class': 'btn fm-pkg-close',
+					'click': function () {
+						stop_poll();
+						ui.hideModal();
+					}
+				}, _('Close'))
+			])
+		]);
+
+		var timer = null;
+		var stopped = false;
+		var failures = 0;
+		function stop_poll() {
+			stopped = true;
+			if (timer) {
+				clearTimeout(timer);
+				timer = null;
+			}
+		}
+
+		function poll() {
+			if (stopped)
+				return;
+			callPackageInstallStatus(task_id).then(function (res) {
+				if (stopped)
+					return;
+				if (!res || res.code !== 0) {
+					/*
+					 * 安装过程中 rpcd 可能被重载（如软件包安装后 postinst reload），
+					 * 轮询会短暂失败：继续重试，不把界面直接判为失败。
+					 * 连续失败超过 60 次（约 2 分钟）才提示请求失败。
+					 */
+					failures++;
+					if (failures > 60) {
+						status_node.textContent = _('Request failed');
+						status_node.className = 'fm-pkg-status is-error';
+						return;
+					}
+					timer = setTimeout(poll, 1500);
+					return;
+				}
+				failures = 0;
+				var task = res.data || {};
+				render(task);
+				if (!task.done) {
+					timer = setTimeout(poll, 1000);
+					return;
+				}
+				if (task.success)
+					ui.addNotification(null, E('p', {}, _('Package installed successfully')), 'info');
+				else
+					ui.addNotification(null, E('p', {}, _('Package installation failed')), 'danger');
+				self.refresh(self.__state.path);
+			}).catch(function (e) {
+				if (stopped)
+					return;
+				failures++;
+				if (failures > 60) {
+					status_node.textContent = (e && e.message) || _('Request failed');
+					status_node.className = 'fm-pkg-status is-error';
+					return;
+				}
+				timer = setTimeout(poll, 1500);
+			});
+		}
+		poll();
 	},
 
 	/*
@@ -1394,6 +1823,8 @@ return view.extend({
 				[ _('Open'), function () { self.open_item(item); }, false ],
 				[ _('Download'), function () { self.do_download(item); }, false ]
 			]);
+			if (/\.apk$/i.test(item.name))
+				groups[0].push([ _('Install package'), function () { self.open_package_install(item); }, false ]);
 			groups.push([
 				[ _('Copy to'), function () { self.prompt_transfer(item, false); }, false ],
 				[ _('Move to'), function () { self.prompt_transfer(item, true); }, false ]
