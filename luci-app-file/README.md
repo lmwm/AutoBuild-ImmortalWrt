@@ -8,7 +8,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 
 | 层 | 迁移前 | 迁移后 |
 |---|---|---|
-| 后端 | `luasrc/controller/file.lua`（3688 行，30 个接口） | `root/usr/share/rpcd/ucode/filemgmt.uc`（rpcd 插件，ubus 对象 `filemgmt`，19 个方法） |
+| 后端 | `luasrc/controller/file.lua`（3688 行，30 个接口） | `root/usr/share/rpcd/ucode/filemgmt.uc`（rpcd 插件，ubus 对象 `filemgmt`，22 个方法） |
 | 前端 | `luasrc/view/file/index.htm`（6349 行，内联 CSS + JS） | `htdocs/luci-static/resources/view/file/overview.js`（JS 视图）+ `file.css` |
 | 路由 | 控制器里 `entry(...)` | `root/usr/share/luci/menu.d/luci-app-file.json`（view 类型） |
 | 权限 | 无 | `root/usr/share/rpcd/acl.d/luci-app-file.json`（授予 `filemgmt`） |
@@ -33,10 +33,10 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 - 路径行显示真实路径（只读可复制），右侧有上传按钮
 - 详情视图列为 名称 | 大小 | 权限 | 所有者/组 | 修改时间；权限固定三位字母占位 `r-x[555]`（缺位用 `-`）
 - 图标全部纯色 SVG（`currentColor`），区分普通目录、链接到目录、链接到文件、断链
-- 右键菜单：打开 / 上传 / 新建文件夹 / 新建文件 / 复制到 / 移动到 / 压缩 / 解压 / 属性 / 重命名 / 权限 / 删除；按视口边界自动翻转/夹紧，菜单项悬停高亮，支持 Esc、外部点击与滚动关闭
+- 右键菜单：打开 / 上传 / 新建文件夹 / 新建文件 / 复制到 / 移动到 / 压缩 / 解压 / 属性 / 重命名 / 权限 / 删除；脚本文件额外有「执行脚本」（确认后以 root 运行，15 秒超时，结果显示输出与退出码）；按视口边界自动翻转/夹紧，菜单项悬停高亮，支持 Esc、外部点击与滚动关闭
 - 属性弹窗权限只显示一次 `drwxr-xr-x[0755]` 风格权限串；权限修改为复选框矩阵（所有者/组/其他 × 读/写/执行 + SUID/SGID/Sticky），实时预览等价权限
 - 打开文件按类型区分：虚拟文件（/proc /sys /dev）只读文本查看；文本可编辑（截断/虚拟只读不保存）；图片/PDF/视频给提示+下载；**apk 软件包可右键「安装软件包」或双击手动安装**（确认弹窗 → 进度/日志对话框）；非 apk 软件包提示仅支持 APK；二进制只预览前 4KB 并带下载与「仅显示前 X（共 Y）」提示
-- 文本查看/编辑：弹窗底部「自动换行」复选框，默认开启；取消后长行不折断、可横向滚动；选择记入 localStorage 下次沿用
+- 文本查看/编辑：打开即聚焦编辑框并显示光标；弹窗底部「自动换行」复选框（默认开启；取消后长行不折断、可横向滚动）与「−」「+」缩放编辑框（5 档同时调整弹窗宽度与编辑区高度）；两项选择都记入 localStorage 下次沿用
 - 文本查看着色：按语言着色（shell/conf/ini/lua/js/ts/python/sql/c/css/yaml/json/html/xml）；注释灰斜体、字符串绿、JSON 键蓝、数字橙、关键字紫、布尔红、标签红、属性橙、变量青，明暗主题跟随；合法 JSON 按 2 空格缩进格式化显示并提示「已格式化」（JSONC/非法 JSON 保留原文只着色）
 - apk 手动安装：右键/双击 `.apk` → 确认（名称/路径/大小/安装器）→ 后台 `apk add --allow-untrusted` → 进度/日志对话框（每秒轮询、完成通知并刷新列表）
 - `/proc` `/sys` `/dev` 三个虚拟文件系统永远只读；其余系统目录可编辑（用户指定）
@@ -78,7 +78,7 @@ LuCI 上游正在把模块从 Lua 迁向 ucode / JS。本插件不再使用 Lua 
 
 ```
 Makefile                                 标准 LuCI 应用 Makefile（include $(TOPDIR)/feeds/luci/luci.mk）
-root/usr/share/rpcd/ucode/filemgmt.uc    rpcd ucode 后端（ubus 对象 filemgmt，19 个方法）
+root/usr/share/rpcd/ucode/filemgmt.uc    rpcd ucode 后端（ubus 对象 filemgmt，22 个方法）
 htdocs/luci-static/resources/view/file/overview.js   LuCI JS 视图
 htdocs/luci-static/resources/file/file.css          样式表（Argon token 配色）
 htdocs/luci-static/resources/file/icons/*.svg       12 个纯色图标
@@ -116,7 +116,7 @@ cd $SDK && make package/file/compile
 bash tests/verify.sh
 ```
 
-脚本检查目录结构、包依赖、ucode 编译、21 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、属性/权限/打开回归、自动换行回归、着色与 JSON 回归/高亮单测（75 项）、apk 安装回归、改名/移动端图标闪烁/审查回归、第二轮代码审查回归、第三轮代码审查回归、第四轮代码审查回归、第五轮代码审查回归、第六轮代码审查回归、第七轮代码审查回归、第八轮代码审查回归、图标纯色、po 与 lmo 一致，共 363 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
+脚本检查目录结构、包依赖、ucode 编译、22 个方法导出、前端 JS 语法与关键函数、排序引擎单测、代码审计回归、右键菜单回归、属性/权限/打开回归、自动换行回归、着色与 JSON 回归/高亮单测（75 项）、apk 安装回归、改名/移动端图标闪烁/审查回归、第二轮代码审查回归、第三轮代码审查回归、第四轮代码审查回归、第五轮代码审查回归、第六轮代码审查回归、第七轮代码审查回归、第八轮代码审查回归、脚本执行与文本编辑光标/缩放回归、图标纯色、po 与 lmo 一致，共 378 项断言。需要 `ucode`、`node` 与 `po2lmo`（`/root/tplbuild/po2lmo/po2lmo`），缺失时自动跳过对应项。
 
 ## 许可证
 
