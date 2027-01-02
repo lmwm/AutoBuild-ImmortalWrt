@@ -311,7 +311,6 @@
     color: var(--fm-text);
     cursor: default;
     user-select: none;
-    animation: fm-item-enter 180ms ease both;
 }
 
 /*
@@ -394,30 +393,31 @@
 }
 
 .fm-item-icon {
-    width: 44px;
-    height: 44px;
+    display: block;
+    width: 24px;
+    height: 24px;
     flex: 0 0 auto;
     /*
-     * 文件类型图标是纯色 SVG（stroke="currentColor"），
+     * 图标是内联 SVG（stroke="currentColor"），随 DOM 直接渲染、无网络请求延迟。
      * 这里给一个略淡于正文的颜色，避免整片图标比文件名更抢眼；
-     * 链接与断链图标在下方单独着色，便于一眼分辨。
+     * 链接与断链图标在下方单独着色，便于一眼分辨；显式 display:block 去行内基线间隙。
      */
     color: var(--fm-muted);
 }
 
 /* 符号链接：偏蓝，与普通文件区分 */
-.fm-item .fm-item-icon[src$="link.svg"] {
+.fm-item .fm-item-icon[data-icon="link"] {
     color: var(--fm-accent);
 }
 
 /* 断链：偏红，提示目标不存在 */
-.fm-item .fm-item-icon[src$="link_broken.svg"] {
+.fm-item .fm-item-icon[data-icon="link_broken"] {
     color: var(--fm-danger);
 }
 
 /* 目录（含链接到目录）：用正文色，保持目录比文件醒目 */
-.fm-item .fm-item-icon[src$="folder_dir.svg"],
-.fm-item .fm-item-icon[src$="folder_link.svg"] {
+.fm-item .fm-item-icon[data-icon="folder_dir"],
+.fm-item .fm-item-icon[data-icon="folder_link"] {
     color: var(--fm-text);
 }
 
@@ -2437,19 +2437,30 @@
     to { transform: rotate(360deg); }
 }
 
-@keyframes fm-item-enter {
-    from { opacity: 0; transform: translateY(3px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .fm-item { animation: none; }
-}
-
 @media (max-width: 760px) {
     .fm-page {
         min-height: 620px;
         border-radius: 6px;
+    }
+
+    /*
+     * 窄屏详情列表：六列保持完整（不删列），在 .fm-content 内横向滚动。
+     * 原先表头与数据行直接放进只有视口宽的容器，六列最小宽合计约 800px
+     * 会撑出横向滚动、行与表头视觉错位；这里把表头与数据行统一拉到同一最小宽，
+     * 让横向滚动时表头与每一行始终对齐。
+     */
+    .fm-view-details {
+        min-width: 820px;
+    }
+
+    .fm-detail-header {
+        min-width: 820px;
+        box-sizing: border-box;
+    }
+
+    .fm-content {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     .fm-terminal-dialog {
@@ -2782,6 +2793,7 @@
 }
 
 .fm-dir-picker-icon {
+    display: block;
     width: 18px;
     height: 18px;
     flex: 0 0 auto;

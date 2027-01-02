@@ -158,14 +158,105 @@ var callPackageInstallStatus = rpc.declare({
 
 /* ---------------- 图标 ---------------- */
 
-/* L.resource() 会把尾部斜杠规范化掉，所以这里存目录名、拼接时再补 / */
-var ICON_DIR = 'filemanage/icons';
-
 /*
- * 图标全部是纯色描边 SVG（stroke=currentColor），暗色主题自动跟随。
+ * 图标全部为内联 SVG（纯色描边，stroke="currentColor"），直接随 DOM 渲染：
+ * - 图标数据内嵌在本文件，不再为每个图标单独发 HTTP 请求，手机慢网刷新时不会延迟或逐个弹出；
+ * - 内联 SVG 的 currentColor 会继承 CSS color，目录/链接/断链按主题着色，暗色模式也正确；
+ * - 与 resources/filemanage/icons/*.svg 同源（verify.sh 校验两者路径一致）；
+ * - 源 SVG 原先多条子路径用 | 连接（非法路径数据，浏览器只画第一段），已改为合法 M 子路径。
  * 链接优先判定：链接到目录 folder_link、链接到文件 link、断链 link_broken。
  * 其余按文件具体类型取图标（文件夹 / 图片 / 视频 / 音频 / PDF / 压缩包 / 软件包 / 脚本 / 配置 / 文本 / 设备 / 普通文件）。
  */
+var ICON_SVG = {
+	'archive': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M17 20h6M17 26h6M17 32h6'
+	] },
+	'audio': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M17 34V23l13-2v11M17 34a3 3 0 11-6 0 3 3 0 016 0zM30 32a3 3 0 11-6 0 3 3 0 016 0z'
+	] },
+	'config': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M12 22h9M27 22h9M12 28h3M21 28h15M12 34h11M29 34h7',
+		'M21 22m-2 0a2 2 0 104 0a2 2 0 10-4 0M25 28m-2 0a2 2 0 104 0a2 2 0 10-4 0M25 34m-2 0a2 2 0 104 0a2 2 0 10-4 0'
+	] },
+	'device': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M14 14h20v20H14zM19 14V8M24 14V8M29 14V8M19 34v6M24 34v6M29 34v6M14 19H8M14 24H8M14 29H8M34 19h6M34 24h6M34 29h6'
+	] },
+	'file': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8'
+	] },
+	'folder': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M6 12a3 3 0 013-3h9l3 4h14a3 3 0 013 3v18a3 3 0 01-3 3H9a3 3 0 01-3-3z'
+	] },
+	'folder_dir': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M6 12a3 3 0 013-3h9l3 4h14a3 3 0 013 3v18a3 3 0 01-3 3H9a3 3 0 01-3-3z'
+	] },
+	'folder_link': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M6 12a3 3 0 013-3h9l3 4h14a3 3 0 013 3v18a3 3 0 01-3 3H9a3 3 0 01-3-3zM22 30a4 4 0 010-6l3-3a4 4 0 016 0M26 24a4 4 0 010 6l-3 3a4 4 0 01-6 0'
+	] },
+	'image': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M12 34l7-8 5 6 3-3 6 5'
+	] },
+	'link': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M20 28a7 7 0 010-10l5-5a7 7 0 0110 10l-3 3M28 20a7 7 0 010 10l-5 5a7 7 0 01-10-10l3-3'
+	] },
+	'link_broken': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M20 28a7 7 0 010-10l5-5a7 7 0 0110 10l-3 3M28 20a7 7 0 010 10l-5 5a7 7 0 01-10-10l3-3M12 36l24-24'
+	] },
+	'package': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M24 5l16 9v20l-16 9-16-9V14zM8 14l16 9 16-9M24 23v20M16 9.5l16 9'
+	] },
+	'pdf': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M13 24h3a3 3 0 010 6h-3zM13 24v12M22 36V24h4a3 3 0 010 6h-4M31 36V24h5'
+	] },
+	'program': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M14 6h20a2 2 0 012 2v32a2 2 0 01-2 2H14a2 2 0 01-2-2V8a2 2 0 012-2zM18 14h12M18 20h12M18 26h8M18 34l4-3 4 3'
+	] },
+	'script': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M13 22l5 5-5 5M21 32h11'
+	] },
+	'text': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M14 24h16M14 30h16M14 36h10'
+	] },
+	'upload': { vb: '0 0 24 24', sw: '1.7', paths: [
+		'M12 16.2V5.2',
+		'M8.4 8.8L12 5.2L15.6 8.8',
+		'M5 13.2V18.8H19V13.2'
+	] },
+	'video': { vb: '0 0 48 48', sw: '2.2', paths: [
+		'M8 3h16l8 8v26a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM24 3v10h8M20 24l8 5-8 5z'
+	] }
+};
+
+/*
+ * 内联 SVG 必须用 createElementNS 创建（createElement 会落到 HTML 命名空间不渲染）；
+ * width/height 同时写属性与内联样式，CSS 尚未注入时也不会变成默认 300x150 的巨幅图标。
+ */
+function make_icon(name, size, cls, extra_style) {
+	var def = ICON_SVG[name] || ICON_SVG.file;
+	var ns = 'http://www.w3.org/2000/svg';
+	var svg = document.createElementNS(ns, 'svg');
+	svg.setAttribute('class', cls || '');
+	svg.setAttribute('viewBox', def.vb);
+	svg.setAttribute('width', String(size));
+	svg.setAttribute('height', String(size));
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('stroke', 'currentColor');
+	svg.setAttribute('stroke-width', def.sw);
+	svg.setAttribute('stroke-linecap', 'round');
+	svg.setAttribute('stroke-linejoin', 'round');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	svg.setAttribute('data-icon', name);
+	if (extra_style)
+		svg.setAttribute('style', extra_style);
+	def.paths.forEach(function (d) {
+		var path = document.createElementNS(ns, 'path');
+		path.setAttribute('d', d);
+		svg.appendChild(path);
+	});
+	return svg;
+}
+
 function icon_name_for(item) {
 	if (item.is_link) {
 		if (item.link_broken)
@@ -174,10 +265,6 @@ function icon_name_for(item) {
 	}
 
 	return file_type_info(item).icon || 'file';
-}
-
-function icon_url(name) {
-	return L.resource(ICON_DIR + '/' + name + '.svg');
 }
 
 /*
@@ -1091,8 +1178,17 @@ return view.extend({
 	load: function () {
 		var self = this;
 
+		/*
+		 * 样式表与偏好/列表 RPC 并行加载，并等样式就绪后才让 load() 完成：
+		 * LuCI 会等 load() 返回的 Promise 结束才调用 render()，这样页面第一次插入 DOM 时
+		 * 完整 file.css 已经注入 <head>，慢网手机刷新不会再出现无样式列表的闪烁/错位。
+		 */
+		var css_ready = self.ensure_stylesheet();
+
 		return L.resolveDefault(callPreferences(), {}).then(function () {
 			return self.refresh('/');
+		}).then(function () {
+			return css_ready;
 		}).catch(function (e) {
 			/* 任何一步失败都要把错误抛到界面上，否则页面永远停在「正在载入视图」 */
 			ui.addNotification(null,
@@ -1245,14 +1341,7 @@ return view.extend({
 			'role': 'button'
 		}, [
 			E('div', { 'class': 'fm-item-main' }, [
-				E('img', {
-					'class': 'fm-item-icon',
-					'src': icon_url('folder_dir'),
-					'alt': '',
-					'width': '24',
-					'height': '24',
-					'style': 'width:24px;height:24px;flex:0 0 auto'
-				}),
+				make_icon('folder_dir', 24, 'fm-item-icon', 'width:24px;height:24px;flex:0 0 auto'),
 				E('div', { 'class': 'fm-item-copy' }, [
 					E('div', { 'class': 'fm-item-name' }, '..')
 				])
@@ -1322,14 +1411,7 @@ return view.extend({
 			'data-memory': item.memory ? '1' : '0'
 		}, [
 			E('div', { 'class': 'fm-item-main' }, [
-				E('img', {
-					'class': 'fm-item-icon',
-					'src': icon_url(icon_name_for(item)),
-					'alt': '',
-					'width': '24',
-					'height': '24',
-					'style': 'width:24px;height:24px;flex:0 0 auto'
-				}),
+				make_icon(icon_name_for(item), 24, 'fm-item-icon', 'width:24px;height:24px;flex:0 0 auto'),
 				E('div', { 'class': 'fm-item-copy' }, [
 					name_cell
 				])
@@ -1612,9 +1694,10 @@ return view.extend({
 			var editor = E('div', { 'class': 'fm-code-editor' }, [ pre, area ]);
 
 			/*
-			 * 文本编辑弹窗按 720p（1280×720，16:9）作为默认窗口：
-			 * - 视口足够时保持 1280×720 并居中；
-			 * - 视口不足时按可用宽、高等比缩小，仍保持 16:9，四周至少留 16px；
+			 * 文本编辑弹窗以 720p（1280×720，16:9）为基准比例，随浏览器窗口自适应并居中：
+			 * - 取当前视口内可用的最大 16:9 矩形（四周至少留 16px）：浏览器窗口为
+			 *   1280×720 级别时约为 1280×720；窗口放大时同步等比放大（不再封顶 1280×720），
+			 *   窗口缩小时同步等比缩小；
 			 * - 窄竖屏下 16:9 算出的高度过小（编辑区几乎不可见），保持宽度、
 			 *   高度至少 400px，保证编辑区与底部按钮可用。
 			 * 编辑区用 flex 撑满弹窗剩余高度；不提供拖拽/滚轮/双击等缩放。
@@ -1631,7 +1714,7 @@ return view.extend({
 				var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || BASE_H;
 				var avail_w = Math.max(0, vw - WIN_MARGIN * 2);
 				var avail_h = Math.max(0, vh - WIN_MARGIN * 2);
-				var w = Math.min(BASE_W, avail_w, avail_h * 16 / 9);
+				var w = Math.min(avail_w, avail_h * 16 / 9);
 				var h = w * 9 / 16;
 				if (h < MIN_WIN_H)
 					h = Math.min(avail_h, MIN_WIN_H);
@@ -2689,13 +2772,7 @@ return view.extend({
 						'class': 'fm-dir-picker-row',
 						'click': function () { load(it.path); }
 					}, [
-						E('img', {
-							'class': 'fm-dir-picker-icon',
-							'src': icon_url('folder_dir'),
-							'alt': '',
-							'width': '18',
-							'height': '18'
-						}),
+						make_icon('folder_dir', 18, 'fm-dir-picker-icon', 'width:18px;height:18px;flex:0 0 auto'),
 						E('span', { 'class': 'fm-dir-picker-name' }, it.name)
 					]);
 					list_node.appendChild(row);
@@ -2851,39 +2928,52 @@ return view.extend({
 	 * 而 Last-Modified 是镜像构建时间，换 apk 不会改变它；URL 里又没有版本参数，
 	 * 浏览器会一直命中旧缓存的 file.css，导致新 JS 配旧 CSS（表头错位、选中竖条压图标）。
 	 * 这里用 no-store 取回最新 CSS 文本再注入 <style>，确保与当前 JS 同版本生效。
+	 * 返回一个 Promise：load() 会等它完成再让页面渲染，避免慢网下先出现无样式列表。
 	 */
 	ensure_stylesheet: function () {
-		if (document.getElementById('fm-stylesheet'))
-			return;
+		if (this.__stylesheet_promise)
+			return this.__stylesheet_promise;
 
-		var style = document.createElement('style');
-		style.id = 'fm-stylesheet';
-		/*
-		 * 关键内联样式：CSS 通过 fetch 异步取回，慢网络下会有一小段时间没有任何样式。
-		 * 这里先写入几条防止布局失控的关键规则（图标固定尺寸），
-		 * 等完整样式到达后整体替换，避免手机上出现巨大图标的闪烁。
-		 */
-		style.textContent =
-			'.fm-item-icon{width:24px;height:24px;flex:0 0 auto}';
-		document.head.appendChild(style);
+		var self = this;
+		self.__stylesheet_promise = new Promise(function (resolve) {
+			if (document.getElementById('fm-stylesheet')) {
+				resolve();
+				return;
+			}
 
-		fetch(L.resource('filemanage/file.css') + '?v=' + Date.now(), { cache: 'no-store' })
-			.then(function (response) {
-				if (!response.ok)
-					throw new Error('stylesheet ' + response.status);
-				return response.text();
-			})
-			.then(function (css) {
-				style.textContent = css;
-			})
-			.catch(function () {
-				/* 取不到时退回普通 <link>（同样带防缓存参数），至少不阻塞页面 */
-				style.textContent = '';
-				var link = document.createElement('link');
-				link.rel = 'stylesheet';
-				link.href = L.resource('filemanage/file.css') + '?v=' + Date.now();
-				document.head.appendChild(link);
-			});
+			var style = document.createElement('style');
+			style.id = 'fm-stylesheet';
+			/*
+			 * 关键内联样式：CSS 通过 fetch 异步取回，慢网络下先写入几条防止布局失控的关键规则
+			 * （图标固定尺寸），等完整样式到达后整体替换。正常路径下 load() 会等样式就绪才
+			 * 渲染页面，这里保留作为异常/复用的兜底。
+			 */
+			style.textContent =
+				'.fm-item-icon{width:24px;height:24px;flex:0 0 auto}';
+			document.head.appendChild(style);
+
+			fetch(L.resource('filemanage/file.css') + '?v=' + Date.now(), { cache: 'no-store' })
+				.then(function (response) {
+					if (!response.ok)
+						throw new Error('stylesheet ' + response.status);
+					return response.text();
+				})
+				.then(function (css) {
+					style.textContent = css;
+					resolve();
+				})
+				.catch(function () {
+					/* 取不到时退回普通 <link>（同样带防缓存参数），加载完成/失败后放行渲染 */
+					style.textContent = '';
+					var link = document.createElement('link');
+					link.rel = 'stylesheet';
+					link.href = L.resource('filemanage/file.css') + '?v=' + Date.now();
+					link.addEventListener('load', function () { resolve(); });
+					link.addEventListener('error', function () { resolve(); });
+					document.head.appendChild(link);
+				});
+		});
+		return self.__stylesheet_promise;
 	},
 
 	render: function () {
@@ -2920,11 +3010,7 @@ return view.extend({
 					'class': 'cbi-button cbi-button-action',
 					'title': _('Upload files'),
 					'click': function () { self.do_upload(state.path); }
-				}, E('img', {
-					'src': icon_url('upload'),
-					'style': 'width:16px;height:16px;vertical-align:middle;filter:none',
-					'alt': ''
-				})),
+				}, make_icon('upload', 16, 'fm-upload-icon', 'width:16px;height:16px;vertical-align:middle;filter:none')),
 				file_input
 			]),
 
