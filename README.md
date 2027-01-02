@@ -398,9 +398,9 @@ luci-app-FileManage/
 
 **构建**：`Build.sh` 的 `1.4)` 段把 `luci-app-FileManage/` 复制到源码树 `package/app/luci-app-FileManage` 编译（同时清掉同名 feeds 链接与旧 `luci-app-file` / `luci-app-harbor-file`）；`Device.yaml` 启用 `- luci-app-FileManage`。完整源码树执行 `make package/luci-app-FileManage/compile V=s`；独立 SDK 用 `tests/sdk-package.mk` 作为 `package/file/Makefile`、源码作为 `package/file/src`，`make package/file/compile`。
 
-**功能**：文件浏览 / 上传（同名确认/目录拒绝）/ 下载 / 新建 / 重命名 / 复制 / 移动（Win 风格目录选择器）/ 删除 / 权限 / 属性 / 压缩 / 解压（冲突预检）/ apk 手动安装 / 脚本执行（`execute_script`，15 秒超时）/ 文本查看与编辑（语法着色、JSON 美化保真、自动换行、光标与焦点框处理、默认 16:9/720p（1280×720）自适应窗口、按视口等比适配不同分辨率、无缩放交互）/ 目录选择器 / 虚拟与内存文件徽标。包名统一 `luci-app-xxx`（xxx = FileManage），详细说明见 [`luci-app-FileManage/README.md`](luci-app-FileManage/README.md) 与 `Guides/HARBOR_FILE_DEV.md`。
+**功能**：文件浏览 / 上传（同名确认/目录拒绝）/ 下载 / 新建 / 重命名 / 复制 / 移动（Win 风格目录选择器）/ 删除 / 权限 / 属性 / 压缩 / 解压（冲突预检）/ apk 手动安装 / 脚本执行（`execute_script`，15 秒超时）/ 文本查看与编辑（语法着色、JSON 美化保真、自动换行、光标与焦点框处理、16:9 基准随浏览器窗口等比放大/缩小的自适应编辑窗、无缩放交互）/ 目录选择器 / 虚拟与内存文件徽标。包名统一 `luci-app-xxx`（xxx = FileManage），详细说明见 [`luci-app-FileManage/README.md`](luci-app-FileManage/README.md) 与 `Guides/HARBOR_FILE_DEV.md`。
 
-**验证**：`bash luci-app-FileManage/tests/verify.sh`（WSL Debian，需要 `ucode`、`node`、`po2lmo`），当前 393 项断言。
+**验证**：`bash luci-app-FileManage/tests/verify.sh`（WSL Debian，需要 `ucode`、`node`、`po2lmo`），当前 401 项断言。
 #### IPv6 修复（`luci-app-ipv6fix`）
 
 仓库根目录 `luci-app-ipv6fix/` 是完整的 LuCI 应用源码，由 `Build.sh` 的 `1.4.1)` 段复制到
